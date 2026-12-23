@@ -5,6 +5,10 @@ const config: CapacitorConfig = {
   appName: "Assistente IA",
   webDir: "dist",
   backgroundColor: "#121213",
+  android: {
+    // O app roda em https://localhost e precisa falar com o Ollama em http:// na rede local.
+    allowMixedContent: true,
+  },
   plugins: {
     SystemBars: { insetsHandling: "native", initialViewportFitValueHint: "cover" },
   },

@@ -8,13 +8,119 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  OLLAMA_MODEL: smollm2:135m
+
 jobs:
-  web:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21, cache: gradle }
       - run: npm ci
       - run: npm run typecheck
-      - run: npm run build
+      - run: npm test
+      - run: npm run android:sync
+
+      - name: Compilar APK
+        working-directory: android
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          set -o pipefail
+          ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee gradle.log || {
+            msg=$(grep -E -A6 "What went wrong|error:|FAILED" gradle.log | head -60 | cut -c1-300 | sed 's/%/%25/g' | tr '\n' '\r' | sed 's/\r/%0A/g')
+            echo "::error title=Gradle::$msg"; exit 1; }
+
+      - name: Conferir APK
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/debug/app-debug.apk out/assistente-ia.apk
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/apksigner" verify --print-certs out/assistente-ia.apk | tee cert.txt
+          "$tools/aapt2" dump badging out/assistente-ia.apk > badging.txt
+          grep -q "name='inc.smartai.assistente'" badging.txt
+          grep -q "android.permission.INTERNET" badging.txt
+          (cd out && sha256sum assistente-ia.apk > assistente-ia.apk.sha256)
+          echo "::notice title=APK::$(grep -m1 ^package: badging.txt) | $(grep -m1 -i 'minSdk\|sdkVersion' badging.txt) | $(grep -m1 targetSdk badging.txt) | $(stat -c %s out/assistente-ia.apk) bytes | sha256 $(cut -c1-64 out/assistente-ia.apk.sha256) | $(grep -m1 SHA-256 cert.txt)"
+
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: out, if-no-files-found: error }
+
+  e2e:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with: { name: apk, path: out }
+
+      - name: Instalar Ollama e baixar modelo
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          sudo systemctl stop ollama || true
+          OLLAMA_HOST=0.0.0.0 nohup ollama serve > ollama.log 2>&1 &
+          for i in $(seq 30); do curl -sf http://127.0.0.1:11434/api/version && break; sleep 1; done
+          ollama pull "$OLLAMA_MODEL"
+
+      - name: Provedores contra o Ollama real
+        run: |
+          set -o pipefail
+          OLLAMA_URL=http://127.0.0.1:11434 npx vitest run tests/ollama.integration.test.ts 2>&1 | tee it.log || {
+            echo "::error title=Integração Ollama::$(tail -40 it.log | cut -c1-250 | sed 's/%/%25/g' | tr '\n' '\r' | sed 's/\r/%0A/g')"; exit 1; }
+          echo "::notice title=Integração Ollama::$(grep -E 'Tests ' it.log)"
+
+      - name: Habilitar KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+
+      - name: APK no emulador
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          script: node tests/android.e2e.mjs out/assistente-ia.apk
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: e2e-screenshots, path: e2e-out, if-no-files-found: ignore }
+
+  release:
+    needs: [build, e2e]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: apk, path: out }
+      - name: Publicar APK de teste
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: apk-teste
+        run: |
+          version=$(node -p "require('./package.json').version")
+          cat > notes.md <<EOF
+          APK de teste do Assistente IA $version (build ${{ github.run_number }}), gerado do commit ${{ github.sha }}.
+
+          Assinado com a chave de teste do repositório. Não use esta assinatura para publicar na Play Store.
+
+          SHA-256: \`$(cut -c1-64 out/assistente-ia.apk.sha256)\`
+          EOF
+          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$TAG" out/assistente-ia.apk out/assistente-ia.apk.sha256 --target "$GITHUB_SHA" --prerelease --title "Assistente IA $version (teste, build ${{ github.run_number }})" --notes-file notes.md

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { cn } from "../utils/cn";
 
 /* ---------- Toggle (38 x 22) ---------- */
@@ -81,6 +81,76 @@ export function Toast({ msg, bottom = 78, light = false }: { msg: string | null;
       role="status"
     >
       {msg ?? ""}
+    </div>
+  );
+}
+
+/* ---------- Chip de ação ---------- */
+export function Chip({ icon, children, onClick, active }: { icon?: ReactNode; children: ReactNode; onClick: () => void; active?: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={cn(
+        "flex h-[22px] shrink-0 items-center gap-[5px] rounded-[8px] border px-[8px] text-[11px] transition active:scale-95",
+        active ? "border-white/30 bg-white/15 text-white" : "border-white/[0.12] bg-white/[0.05] text-[#bcbcc1] hover:bg-white/10 hover:text-white"
+      )}
+    >
+      {icon}
+      {children}
+    </button>
+  );
+}
+
+/* ---------- Campos dos painéis ---------- */
+export const FIELD = "h-[36px] w-full rounded-[8px] border border-white/[0.1] bg-[#232325] px-[10px] text-[13px] text-[#f1f1f3] outline-none placeholder:text-[#6b6b70] focus:border-white/30";
+
+export function Field({ label, hint, ...props }: { label: string; hint?: ReactNode } & InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <label className="block">
+      <span className="text-[11px] text-[#8d8d92]">{label}</span>
+      <input {...props} autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="off" className={cn(FIELD, "mt-[5px]")} />
+      {hint && <span className="mt-[5px] block text-[10.5px] leading-[14px] text-[#7e7e83]">{hint}</span>}
+    </label>
+  );
+}
+
+export function PrimaryButton({ children, ...props }: { children: ReactNode; onClick: () => void; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      {...props}
+      className="flex h-[38px] w-full items-center justify-center rounded-full bg-white text-[13px] font-semibold text-[#111] transition active:scale-[.98] disabled:bg-white/15 disabled:text-[#7d7d82]"
+    >
+      {children}
+    </button>
+  );
+}
+
+/* ---------- Painel inferior ---------- */
+export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  }, [onClose]);
+  return (
+    <div className="absolute inset-0 z-[55] flex flex-col justify-end bg-black/60" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className="no-scrollbar max-h-[86%] animate-[fadeUp_.25s_ease-out] overflow-y-auto rounded-t-[24px] border-t border-white/[0.12] bg-[#1b1b1d] px-4 pb-[calc(24px+var(--lift))] pt-4"
+      >
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-[16px] font-semibold tracking-[-0.01em] text-[#f5f5f7]">{title}</h2>
+          <button type="button" onClick={onClose} className="h-[26px] rounded-full border border-white/[0.1] bg-[#232325] px-3 text-[11px] text-[#d6d6d9] transition active:scale-95">
+            Fechar
+          </button>
+        </div>
+        {children}
+      </div>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 # SMART-AI.Inc
 
-Interface mobile de assistente de IA (Chat + Painel de Controle) em React, TypeScript, Vite e Tailwind, pronta para PWA e Android (Capacitor).
+Assistente de IA mobile (Chat + Painel de Controle) em React, TypeScript, Vite e Tailwind, como PWA e app Android (Capacitor). As respostas vêm sempre de um provedor real, configurado pelo usuário.
 
 ## Rodar
 
@@ -8,8 +8,31 @@ Interface mobile de assistente de IA (Chat + Painel de Controle) em React, TypeS
 npm install
 npm run dev         # desenvolvimento
 npm run typecheck
+npm test            # testes dos provedores, da fila e do fallback
 npm run build       # gera dist/ (index.html único + manifest, ícones e service worker)
 ```
+
+## Provedores
+
+São configurados no primeiro uso ou no Painel de Controle.
+
+| Provedor | O que informar |
+| --- | --- |
+| Ollama | Base URL (`http://127.0.0.1:11434` ou o IP da rede). Os modelos vêm de `/api/tags` |
+| Google Gemini | API key do AI Studio e modelo |
+| OpenAI / OpenRouter / compatível | Base URL, API key e modelo |
+
+Para usar no celular o Ollama do computador, inicie-o com `OLLAMA_HOST=0.0.0.0` e informe o IP do computador. No navegador, a origem da página também precisa estar em `OLLAMA_ORIGINS`, e uma página HTTPS não consegue acessar o Ollama por HTTP. O app Android não tem essa segunda limitação.
+
+As chaves ficam só no aparelho (`localStorage`), **sem criptografia**.
+
+### Fallback
+
+Em HTTP 429, 5xx, timeout ou queda de conexão, o próximo modelo da fila responde. O que falhou descansa (30s, ou o tempo pedido pelo servidor no 429) e depois volta à sua posição. Erros de configuração, como chave inválida, param e aparecem na tela. O motivo fica no Log de fallback, e cada resposta mostra o modelo que respondeu.
+
+### Skills
+
+A skill ativa vira o system prompt da chamada. Com **Dupla passagem**, o modelo planeja e depois executa (2 chamadas por resposta).
 
 ## Layout
 
@@ -20,27 +43,26 @@ npm run build       # gera dist/ (index.html único + manifest, ícones e servic
 
 ## Estrutura
 
-- `src/spec.ts`: tokens e bounding boxes de referência, exibidos por `SpecPanel.tsx`
-- `src/components/`: `ChatScreen`, `SettingsScreen`, `Phone`, `SpecPanel`, `ui`, `icons`
-- `src/state/useAiSystem.ts`: nós, rota ativa, teste do Gemini e métricas
-- `src/state/aiRequest.ts`: rota de cada resposta e fallback em erro, 429 e timeout (5s)
-- `src/state/useLayout.ts` e `useScreenNav.ts`: responsividade e navegação
-
-Os provedores (Ollama e Gemini) são **simulados**, como no preview original. O ponto de integração do Ollama é `callLocal`, em `aiRequest.ts`.
+- `src/ai/`: clientes dos provedores, fila (`engine.ts`), skills e simulação de falhas
+- `src/state/`: configurações, estado dos provedores, conversa, navegação e responsividade
+- `src/components/`: telas e painéis
+- `src/spec.ts`: tokens e bounding boxes medidos na tela, exibidos por `SpecPanel.tsx`
+- `tests/`: `providers` (servidores HTTP locais), `ollama.integration` (Ollama real) e `android.e2e` (APK no emulador)
 
 ## Parâmetros de URL
 
-- `?falha=erro`, `?falha=429`, `?falha=timeout`: faz o nó local falhar, para testar o fallback
-- `?spec`: abre o inspetor de spec (útil no celular, onde a barra superior não aparece)
+- `?debug=1&falha=429` (ou `erro`, `timeout`): simula a falha da primeira tentativa. Sem `debug=1`, é ignorado
+- `?spec`: abre o inspetor de spec
 
 ## Android
 
-Requer Android Studio.
+`applicationId`: `inc.smartai.assistente`. A cada push, o workflow **Android APK** compila, testa o APK em um emulador com um Ollama real e publica em [Releases](https://github.com/edinhoms97-creator/SMART-AI.Inc/releases/tag/apk-teste).
+
+Para compilar no computador (JDK 21 e Android SDK 36):
 
 ```bash
-npm run android:add    # uma vez: build + cria android/
-npm run android:sync   # após cada mudança
-npm run android:open
+npm run android:apk    # android/app/build/outputs/apk/debug/app-debug.apk
+npm run android:open   # abre no Android Studio
 ```
 
-O `appId` está em `capacitor.config.ts` (`inc.smartai.assistente`). Defina o definitivo antes de rodar `android:add` e publicar.
+O APK usa a chave de teste `android/app/debug.keystore`, pública. Para a Play Store, crie uma chave própria e não a coloque no repositório.

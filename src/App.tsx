@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { ChatScreen } from "./components/ChatScreen";
+import { Onboarding } from "./components/Onboarding";
 import { PHONE_H, PHONE_W, Phone } from "./components/Phone";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { BboxOverlay, SpecDrawer } from "./components/SpecPanel";
@@ -25,7 +26,8 @@ function Scaled({ scale, bleed, children }: { scale: number; bleed: boolean; chi
 export default function App() {
   const system = useAiSystem();
   const { bleed, scale } = useLayout();
-  const { screen, openSettings, openChat } = useScreenNav();
+  const nav = useScreenNav();
+  const { screen } = nav;
   const [showBbox, setShowBbox] = useState(false);
   // `?spec` abre o inspetor também no celular, onde a barra da vitrine não aparece.
   const [showSpec, setShowSpec] = useState(() => new URLSearchParams(window.location.search).has("spec"));
@@ -46,7 +48,7 @@ export default function App() {
       {!bleed && (
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 px-5 py-4">
           <div>
-            <div className="text-[13px] font-semibold tracking-tight text-white">Assistente IA · Preview interativo</div>
+            <div className="text-[13px] font-semibold tracking-tight text-white">Assistente IA · Visão dupla</div>
             <div className="text-[11px] text-[#86868b]">Chat + Painel de Controle · estado compartilhado entre as telas</div>
           </div>
           <div className="flex gap-2">
@@ -71,7 +73,8 @@ export default function App() {
         <div {...slot("chat")}>
           <Scaled scale={scale} bleed={bleed}>
             <Phone label="Tela 1 — Assistente IA" bare={bleed}>
-              <ChatScreen system={system} onMenu={bleed ? openSettings : undefined} />
+              <ChatScreen system={system} nav={nav} bleed={bleed} />
+              {!system.settings.onboarded && <Onboarding system={system} nav={nav} />}
               {showBbox && !bleed && <BboxOverlay screen="chat" />}
             </Phone>
           </Scaled>
@@ -79,7 +82,7 @@ export default function App() {
         <div {...slot("settings")} style={bleed ? undefined : { marginTop: OFFSET_Y * scale }}>
           <Scaled scale={scale} bleed={bleed}>
             <Phone label="Tela 2 — Painel de Controle" bare={bleed}>
-              <SettingsScreen system={system} onMenu={bleed ? openChat : undefined} />
+              <SettingsScreen system={system} nav={nav} bleed={bleed} />
               {showBbox && !bleed && <BboxOverlay screen="settings" />}
             </Phone>
           </Scaled>
@@ -91,9 +94,9 @@ export default function App() {
         <p className="relative z-10 pb-6 text-center text-[11px] text-[#7e7e83]">
           Rota atual:{" "}
           <span className="font-medium text-[#cfd5cc]">
-            {system.route === "local" ? `Local · ${system.activeLocal?.tag}` : system.route === "fallback" ? "Fallback · Gemini 1.5 Pro" : "Offline"}
-          </span>{" "}
-          — desligue o nó llama3.1:8b (e o mistral:7b) no painel e envie uma mensagem no chat.
+            {system.active ? `${system.route === "fallback" ? "Fallback · " : ""}${system.active.label}` : "nenhum provedor configurado"}
+          </span>
+          {system.queue.length > 1 && ` — fila: ${system.queue.map((t) => t.model).join(" → ")}`}
         </p>
       )}
 

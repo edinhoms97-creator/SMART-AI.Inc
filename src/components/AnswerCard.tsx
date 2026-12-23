@@ -1,0 +1,137 @@
+import { useEffect, useRef, useState } from "react";
+import type { FailureEvent } from "../ai/types";
+import type { Msg } from "../state/useChat";
+import { cn } from "../utils/cn";
+import { AlertIcon, BookmarkIcon, CheckIcon, CopyIcon, RefreshIcon } from "./icons";
+import { Markdown } from "./Markdown";
+import { Chip } from "./ui";
+
+const KIND_LABEL: Record<FailureEvent["kind"], string> = { "429": "HTTP 429", "5xx": "erro do servidor", timeout: "timeout", rede: "sem conexão", config: "configuração" };
+export const failureLabel = (e: FailureEvent) => KIND_LABEL[e.kind] + (e.simulated ? " (simulado)" : "");
+
+const PHASE_LABEL = { planejar: "Planejando…", executar: "Executando o plano…", responder: "Gerando resposta…" };
+
+interface Props {
+  m: Msg;
+  onRegen: () => void;
+  onSave: () => void;
+  onEnableFallback: () => void;
+  onConfigure: () => void;
+}
+
+export function AnswerCard({ m, onRegen, onSave, onEnableFallback, onConfigure }: Props) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(m.text);
+    } catch {
+      return; // sem permissão: não afirma que copiou
+    }
+    setCopied(true);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setCopied(false), 1500);
+  };
+
+  const error = m.status === "error";
+  const pending = m.status === "pending";
+  const usedFallback = m.status === "done" && !!m.events?.length;
+
+  return (
+    <div
+      className={cn("rounded-[14px] border px-3 pb-[10px] pt-[13px]", error ? "border-[#c9806a]/30" : "border-white/[0.17]")}
+      style={{
+        background: error
+          ? "linear-gradient(160deg,rgba(201,128,106,.10),rgba(255,255,255,.03))"
+          : "linear-gradient(155deg,rgba(255,255,255,.11) 0%,rgba(255,255,255,.04) 45%,rgba(150,180,165,.09) 100%)",
+        boxShadow: "inset 0 1px 0 rgba(255,255,255,.12), 0 10px 24px -14px rgba(0,0,0,.8)",
+      }}
+    >
+      {usedFallback && (
+        <div className="mb-2 inline-flex max-w-full items-center gap-1.5 rounded-full border border-[#e5a93d]/30 bg-[#e5a93d]/10 px-2 py-[2px] text-[10px] font-medium text-[#e8c786]">
+          <span className="h-[5px] w-[5px] shrink-0 rounded-full bg-[#e5a93d]" />
+          <span className="truncate">Fallback · {m.label}</span>
+        </div>
+      )}
+      {error && (
+        <div className="mb-1.5 flex items-center gap-1.5 text-[10.5px] font-medium text-[#d99a86]">
+          <AlertIcon size={12} /> Sem resposta
+        </div>
+      )}
+
+      {m.text && (error ? <p className="text-[13.5px] leading-[19px] text-[#ececee] [overflow-wrap:anywhere]">{m.text}</p> : <Markdown text={m.text} />)}
+
+      {pending && (
+        <div className={cn("flex items-center gap-2 py-1 text-[12px] text-[#a9a9ae]", m.text && "mt-1.5")}>
+          <span className="flex shrink-0 gap-[3px]">
+            {[0, 1, 2].map((d) => (
+              <span key={d} className="h-[5px] w-[5px] animate-bounce rounded-full bg-[#cfd5cc]" style={{ animationDelay: `${d * 130}ms` }} />
+            ))}
+          </span>
+          <span className="min-w-0 [overflow-wrap:anywhere]">
+            {m.after && !m.text ? `${m.after.from}: ${failureLabel(m.after)} · redirecionando para ${m.label}…` : PHASE_LABEL[m.phase ?? "responder"]}
+          </span>
+        </div>
+      )}
+
+      {!pending && (
+        <>
+          {!!m.events?.length && (
+            <ul className="mt-2 space-y-[2px] text-[10.5px] leading-[14px] text-[#86868b] [overflow-wrap:anywhere]">
+              {m.events.map((e, i) => (
+                <li key={i}>
+                  {e.from}: {failureLabel(e)}
+                  {e.to ? ` → ${e.to}` : ""}
+                </li>
+              ))}
+            </ul>
+          )}
+          {m.plan && (
+            <details className="mt-2 text-[11px] text-[#a9a9ae]">
+              <summary className="cursor-pointer">Ver plano</summary>
+              <div className="mt-1.5 border-l border-white/[0.17] pl-2.5 opacity-80">
+                <Markdown text={m.plan} />
+              </div>
+            </details>
+          )}
+          {m.model && (
+            <p className="mt-[9px] text-[10.5px] leading-[14px] text-[#7e7e83] [overflow-wrap:anywhere]">
+              Respondido por <span className="text-[#bcbcc1]">{m.model}</span>
+              {m.skill && ` · ${m.skill}`}
+              {m.ms !== undefined && ` · ${(m.ms / 1000).toFixed(1)}\u00a0s`}
+            </p>
+          )}
+          <div className="mt-[10px] flex flex-wrap items-center gap-[6px]">
+            {error ? (
+              <>
+                {m.fallbackDisabled && (
+                  <Chip icon={<CheckIcon size={11} />} onClick={onEnableFallback}>
+                    Ativar Auto-Fallback
+                  </Chip>
+                )}
+                <Chip icon={<RefreshIcon size={11} />} onClick={onRegen}>
+                  Tentar de novo
+                </Chip>
+                <Chip onClick={onConfigure}>Configurar</Chip>
+              </>
+            ) : (
+              <>
+                <Chip icon={copied ? <CheckIcon size={11} /> : <CopyIcon size={11} />} onClick={copy}>
+                  {copied ? "Copiado" : "Copiar"}
+                </Chip>
+                <Chip icon={<RefreshIcon size={11} />} onClick={onRegen}>
+                  Regerar
+                </Chip>
+                <Chip icon={<BookmarkIcon size={11} fill={m.saved ? "currentColor" : "none"} />} onClick={onSave} active={m.saved}>
+                  {m.saved ? "Salvo" : "Salvar"}
+                </Chip>
+              </>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

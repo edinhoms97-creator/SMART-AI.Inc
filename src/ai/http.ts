@@ -1,0 +1,189 @@
+import { Capacitor, CapacitorHttp } from "@capacitor/core";
+import { ProviderError } from "./types";
+
+interface Req {
+  url: string;
+  headers?: Record<string, string>;
+  /** Com corpo = POST em JSON; sem corpo = GET. */
+  body?: unknown;
+  signal?: AbortSignal;
+  timeoutMs: number;
+}
+
+const isPrivateHost = (host: string) =>
+  host === "localhost" || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host) || host.endsWith(".local") || host === "[::1]";
+
+export function isInsecureRemote(url: string) {
+  try {
+    const u = new URL(url);
+    return u.protocol === "http:" && !isPrivateHost(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
+function networkError(url: string) {
+  const host = new URL(url).host;
+  const mixed =
+    typeof location !== "undefined" &&
+    location.protocol === "https:" &&
+    url.startsWith("http:") &&
+    !/^http:\/\/(localhost|127\.)/.test(url) &&
+    !Capacitor.isNativePlatform();
+  return new ProviderError(
+    "rede",
+    mixed
+      ? `O navegador bloqueia HTTP (${host}) a partir de uma página HTTPS. Use o app Android ou um endereço HTTPS.`
+      : `Sem conexão com ${host}. Verifique o endereço, a rede e se o servidor aceita esta origem (CORS).`
+  );
+}
+
+/** Extrai a mensagem dos formatos de erro de Gemini, OpenAI/OpenRouter e Ollama. */
+export function toHttpError(status: number, raw: string, retryAfter?: string | null): ProviderError {
+  let detail = raw.trim().slice(0, 200);
+  let retryAfterMs = retryAfter && Number(retryAfter) > 0 ? Number(retryAfter) * 1000 : undefined;
+  try {
+    const json = JSON.parse(raw);
+    const err = (Array.isArray(json) ? json[0] : json)?.error ?? json;
+    detail = typeof err === "string" ? err : (err?.message ?? detail);
+    const delay = err?.details?.find?.((d: { retryDelay?: string }) => d.retryDelay)?.retryDelay;
+    if (delay) retryAfterMs = parseFloat(delay) * 1000;
+  } catch {
+    // corpo não é JSON: usa o texto puro
+  }
+  const kind = status === 429 ? "429" : status === 408 ? "timeout" : status >= 500 ? "5xx" : "config";
+  return new ProviderError(kind, `HTTP ${status}${detail ? `: ${detail}` : ""}`, { retryAfterMs });
+}
+
+/**
+ * No Android, quando a WebView recusa a requisição (CORS do servidor, por exemplo),
+ * refaz pela camada HTTP nativa. A resposta chega inteira, sem streaming.
+ */
+async function nativeFetch({ url, headers, body, timeoutMs }: Req): Promise<Response> {
+  try {
+    const res = await CapacitorHttp.request({
+      url,
+      method: body === undefined ? "GET" : "POST",
+      headers,
+      data: body,
+      responseType: "text",
+      connectTimeout: timeoutMs,
+      readTimeout: timeoutMs,
+    });
+    return new Response(typeof res.data === "string" ? res.data : JSON.stringify(res.data), { status: res.status, headers: res.headers });
+  } catch (e) {
+    if (/time.?out/i.test(String(e))) throw new ProviderError("timeout", `Sem resposta em ${timeoutMs / 1000}s`);
+    throw networkError(url);
+  }
+}
+
+/** Envia a requisição e entrega a resposta linha a linha (SSE e NDJSON). */
+export async function* streamLines(req: Req): AsyncGenerator<string> {
+  const headers = { ...(req.body === undefined ? {} : { "Content-Type": "application/json" }), ...req.headers };
+  const ctl = new AbortController();
+  const cancel = () => ctl.abort();
+  if (req.signal?.aborted) cancel();
+  req.signal?.addEventListener("abort", cancel);
+
+  let timedOut = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const arm = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      timedOut = true;
+      ctl.abort();
+    }, req.timeoutMs);
+  };
+  const aborted = new Promise<never>((_, reject) => ctl.signal.addEventListener("abort", () => reject(ctl.signal.reason), { once: true }));
+  aborted.catch(() => undefined);
+
+  try {
+    arm();
+    let res: Response;
+    try {
+      res = await fetch(req.url, {
+        method: req.body === undefined ? "GET" : "POST",
+        headers,
+        body: req.body === undefined ? undefined : JSON.stringify(req.body),
+        signal: ctl.signal,
+      });
+    } catch (e) {
+      if (ctl.signal.aborted || !Capacitor.isNativePlatform()) throw e;
+      res = await Promise.race([nativeFetch({ ...req, headers }), aborted]);
+    }
+    if (!res.ok) throw toHttpError(res.status, await res.text(), res.headers.get("retry-after"));
+
+    const reader = res.body!.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      arm();
+      buffer += decoder.decode(value, { stream: !done });
+      const lines = buffer.split("\n");
+      buffer = done ? "" : lines.pop()!;
+      for (const line of lines) if (line.trim()) yield line.trim();
+      if (done) return;
+    }
+  } catch (e) {
+    if (req.signal?.aborted) throw e;
+    if (timedOut) throw new ProviderError("timeout", `Sem resposta em ${req.timeoutMs / 1000}s`);
+    if (e instanceof ProviderError) throw e;
+    throw networkError(req.url);
+  } finally {
+    clearTimeout(timer);
+    req.signal?.removeEventListener("abort", cancel);
+    ctl.abort();
+  }
+}
+
+export async function getJson<T>(req: Omit<Req, "body">): Promise<T> {
+  let raw = "";
+  for await (const line of streamLines(req)) raw += line;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    throw new ProviderError("config", `Resposta inesperada de ${new URL(req.url).host}: o endereço é mesmo o da API?`);
+  }
+}
+
+/** Itera os eventos `data:` de uma resposta SSE. */
+export async function* streamSse<T>(req: Req): AsyncGenerator<T> {
+  for await (const line of streamLines(req)) {
+    if (!line.startsWith("data:")) continue;
+    const data = line.slice(5).trim();
+    if (data === "[DONE]") return;
+    let event: T;
+    try {
+      event = JSON.parse(data) as T;
+    } catch {
+      throw new ProviderError("5xx", "O provedor enviou uma resposta corrompida");
+    }
+    yield event;
+  }
+}
+
+/** Acumula o texto do stream e mede tempos reais. */
+export function createCollector(onText: (t: string) => void) {
+  const start = performance.now();
+  let text = "";
+  let firstTokenMs: number | undefined;
+  return {
+    push(chunk: string | undefined) {
+      if (!chunk) return;
+      firstTokenMs ??= performance.now() - start;
+      text += chunk;
+      onText(text);
+    },
+    finish(tokens?: number, seconds?: number, emptyReason?: string) {
+      const totalMs = performance.now() - start;
+      if (!text.trim()) throw new ProviderError("config", emptyReason ?? "O modelo terminou sem gerar texto");
+      return {
+        text: text.trim(),
+        firstTokenMs: firstTokenMs ?? totalMs,
+        totalMs,
+        tokensPerSecond: tokens ? tokens / (seconds || totalMs / 1000) : undefined,
+      };
+    },
+  };
+}

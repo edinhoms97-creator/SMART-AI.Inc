@@ -111,6 +111,22 @@ export const CodeIcon = (p: IconProps) => (
   </Svg>
 );
 
+export const StopIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" />
+  </Svg>
+);
+export const CloseIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M6 6l12 12M18 6 6 18" />
+  </Svg>
+);
+export const ArrowUpIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M12 19V5M6 11l6-6 6 6" />
+  </Svg>
+);
+
 /* ---------- Status bar glyphs ---------- */
 export const SignalGlyph = () => (
   <svg width="17" height="11" viewBox="0 0 17 11" fill="currentColor" aria-hidden="true">

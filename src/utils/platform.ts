@@ -11,6 +11,9 @@ export function setupPlatform() {
       if (canGoBack) window.history.back();
       else void NativeApp.exitApp();
     });
+    // os insets chegam depois do primeiro desenho
+    window.addEventListener("resize", styleSystemBars);
+    window.setTimeout(styleSystemBars, 800);
   } else if (import.meta.env.PROD && "serviceWorker" in navigator) {
     window.addEventListener("load", () => void navigator.serviceWorker.register("/sw.js").catch(() => undefined));
   }
@@ -22,11 +25,28 @@ export function setupPlatform() {
   }
 }
 
+let currentScreen: ScreenId | "showcase" = "chat";
+
+/** Em WebViews antigas o Capacitor recua a página, e a barra fica sobre o fundo escuro da janela. */
+function drawsBehindStatusBar() {
+  const probe = document.createElement("div");
+  probe.style.cssText = "position:fixed;visibility:hidden;height:env(safe-area-inset-top,0px)";
+  document.body.append(probe);
+  const inset = probe.offsetHeight;
+  probe.remove();
+  return inset > 0;
+}
+
+function styleSystemBars() {
+  const lightHeader = currentScreen === "chat" && drawsBehindStatusBar();
+  void SystemBars.setStyle({ bar: SystemBarType.StatusBar, style: lightHeader ? SystemBarsStyle.Light : SystemBarsStyle.Dark });
+  void SystemBars.setStyle({ bar: SystemBarType.NavigationBar, style: SystemBarsStyle.Dark });
+}
+
 /** Ícones da barra do sistema: escuros sobre o header claro do chat, claros sobre o painel. */
 export function applySystemBars(screen: ScreenId | "showcase") {
+  currentScreen = screen;
   const color = screen === "chat" ? "#fdfdfd" : screen === "settings" ? "#121213" : "#0d0e0f";
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", color);
-  if (!isNative) return;
-  void SystemBars.setStyle({ bar: SystemBarType.StatusBar, style: screen === "chat" ? SystemBarsStyle.Light : SystemBarsStyle.Dark });
-  void SystemBars.setStyle({ bar: SystemBarType.NavigationBar, style: SystemBarsStyle.Dark });
+  if (isNative) styleSystemBars();
 }

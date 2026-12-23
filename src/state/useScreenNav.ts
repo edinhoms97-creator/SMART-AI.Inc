@@ -1,23 +1,38 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ScreenId } from "../spec";
 
-const readScreen = (): ScreenId => (window.history.state?.screen === "settings" ? "settings" : "chat");
+export type SheetId = "ollama" | "gemini" | "openai" | "skill" | "perfil";
 
-/** Alternância Chat ↔ Configurações no modo tela cheia, integrada ao botão/gesto "voltar". */
+interface NavState {
+  screen: ScreenId;
+  sheet: SheetId | null;
+}
+
+const read = (): NavState => ({
+  screen: window.history.state?.screen === "settings" ? "settings" : "chat",
+  sheet: window.history.state?.sheet ?? null,
+});
+
+/** Tela e painel abertos ficam no histórico: o botão/gesto "voltar" fecha um passo de cada vez. */
 export function useScreenNav() {
-  const [screen, setScreen] = useState<ScreenId>(readScreen);
+  const [state, setState] = useState<NavState>(read);
 
   useEffect(() => {
-    const on = () => setScreen(readScreen());
+    const on = () => setState(read());
     window.addEventListener("popstate", on);
     return () => window.removeEventListener("popstate", on);
   }, []);
 
-  const openSettings = useCallback(() => {
-    window.history.pushState({ screen: "settings" }, "");
-    setScreen("settings");
+  const push = useCallback((next: Partial<NavState>) => {
+    window.history.pushState({ ...read(), ...next }, "");
+    setState(read());
   }, []);
-  const openChat = useCallback(() => window.history.back(), []);
 
-  return { screen, openSettings, openChat };
+  const openSettings = useCallback(() => push({ screen: "settings", sheet: null }), [push]);
+  const openSheet = useCallback((sheet: SheetId) => push({ sheet }), [push]);
+  const back = useCallback(() => window.history.back(), []);
+
+  return { ...state, openSettings, openSheet, back };
 }
+
+export type ScreenNav = ReturnType<typeof useScreenNav>;
