@@ -176,6 +176,11 @@ export const MoreIcon = (p: IconProps) => (
     <path d="M5.5 12h.01M12 12h.01M18.5 12h.01" strokeWidth="2.8" />
   </Svg>
 );
+export const ChevronDownIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="m6 9 6 6 6-6" />
+  </Svg>
+);
 export const ArrowDownIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M12 5v14M6 13l6 6 6-6" />

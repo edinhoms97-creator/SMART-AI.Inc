@@ -54,7 +54,7 @@ export async function chatOllama(baseUrl: string, req: ChatRequest): Promise<Cha
   let last: ChatChunk = {};
   const lines = streamLines({
     url: `${baseUrl}/api/chat`,
-    body: { model: req.model, stream: true, options: { num_predict: req.maxTokens }, messages: [...(req.system ? [{ role: "system", content: req.system }] : []), ...messages] },
+    body: { model: req.model, stream: true, options: { num_predict: req.maxTokens ?? -1, ...(req.numCtx ? { num_ctx: req.numCtx } : {}) }, messages: [...(req.system ? [{ role: "system", content: req.system }] : []), ...messages] },
     signal: req.signal,
     timeoutMs: req.timeoutMs,
   });

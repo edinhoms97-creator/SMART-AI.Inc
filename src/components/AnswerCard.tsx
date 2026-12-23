@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { slotOf } from "../ai/slots";
 import type { FailureEvent } from "../ai/types";
 import type { Msg } from "../state/chatStore";
 import { cn } from "../utils/cn";
@@ -6,7 +7,7 @@ import { COPY_LABEL, useCopy } from "../utils/clipboard";
 import { webProject } from "../web/project";
 import { answerFiles } from "../files/answer";
 import { AnswerFiles } from "./AnswerFiles";
-import { GeneratedImage } from "./GeneratedImage";
+import { GeneratedImage, GeneratedMedia } from "./GeneratedImage";
 import { AlertIcon, BookmarkIcon, CheckIcon, CopyIcon, RefreshIcon } from "./icons";
 import { Markdown } from "./Markdown";
 import { Chip } from "./ui";
@@ -25,7 +26,7 @@ export const failureLabel = (e: FailureEvent) => (e.status ? `HTTP ${e.status}` 
 /** "Gemini · gemini-3.5-flash-lite" */
 export const failureSource = (e: FailureEvent) => (e.name && e.name !== e.from ? `${e.name} · ${e.from}` : e.from);
 
-const PHASE_LABEL = { planejar: "Planejando…", executar: "Executando o plano…", responder: "Gerando resposta…", desenhar: "Gerando imagem…" };
+const PHASE_LABEL = { planejar: "Planejando…", executar: "Executando o plano…", responder: "Gerando resposta…", desenhar: "Gerando imagem…", filmar: "Gerando vídeo… pode levar alguns minutos", transcrever: "Ouvindo o áudio…", falar: "Gerando a voz…" };
 
 interface Props {
   m: Msg;
@@ -34,7 +35,7 @@ interface Props {
   onEnableFallback: () => void;
   onConfigure: () => void;
   onContinue: () => void;
-  /** Responde em texto um pedido de imagem que falhou. */
+  /** Responde em texto um pedido de mídia que falhou. */
   onAsText: () => void;
   onExpand: () => void;
   onNotice: (message: string) => void;
@@ -64,7 +65,7 @@ export function AnswerCard({ m, onRegen, onSave, onEnableFallback, onConfigure, 
       {usedFallback && (
         <div className="mb-2 inline-flex max-w-full items-center gap-1.5 rounded-full border border-[#e5a93d]/30 bg-[#e5a93d]/10 px-2 py-[2px] text-[10px] font-medium text-[#e8c786]">
           <span className="h-[5px] w-[5px] shrink-0 rounded-full bg-[#e5a93d]" />
-          <span className="truncate">Fallback · {m.ai ?? m.model}</span>
+          <span className="truncate">Fallback · {attempts.at(-1)?.name === m.ai ? m.model : (m.ai ?? m.model)}</span>
         </div>
       )}
       {error && (
@@ -82,6 +83,8 @@ export function AnswerCard({ m, onRegen, onSave, onEnableFallback, onConfigure, 
       ) : <Markdown text={m.text} pending={pending} onNotice={onNotice} />)}
       <AnswerFiles files={files} zips={zips} onNotice={onNotice} />
       {m.images?.map((id) => <div key={id} className={cn(m.text && "mt-2")}><GeneratedImage id={id} alt="Imagem gerada pela IA" onSaved={onNotice} /></div>)}
+      {m.video && <GeneratedMedia id={m.video} kind="video" onSaved={onNotice} />}
+      {m.audio && <GeneratedMedia id={m.audio} kind="audio" onSaved={onNotice} />}
 
       {pending && (
         <div className={cn("flex items-center gap-2 py-1 text-[12px] text-[#a9a9ae]", m.text && "mt-1.5")}>
@@ -125,13 +128,14 @@ export function AnswerCard({ m, onRegen, onSave, onEnableFallback, onConfigure, 
             </details>
           )}
           {m.model && (
-            <p className="mt-[9px] text-[10.5px] leading-[14px] text-[#7e7e83] [overflow-wrap:anywhere]">
-              Respondido por <span className="text-[#bcbcc1]">{m.ai && m.ai !== m.model ? `${m.ai} · ${m.model}` : m.model}</span>
-              {m.skill && ` · ${m.skill}`}
+            <p data-testid="respondido" className="mt-[9px] text-[10.5px] leading-[14px] text-[#7e7e83] [overflow-wrap:anywhere]">
+              {m.slot && `${slotOf(m.slot).short} · `}
+              <span className="text-[#bcbcc1]">{m.ai && m.ai !== m.model ? `${m.ai} · ${m.model}` : m.model}</span>
               {m.ms !== undefined && ` · ${(m.ms / 1000).toFixed(1)}\u00a0s`}
             </p>
           )}
-          {m.truncatedAt && <p className="mt-[6px] text-[10.5px] leading-[14px] text-[#e8c786]">Resposta cortada no limite de {m.truncatedAt} tokens desta IA.</p>}
+          {m.note && <p className="mt-[6px] text-[10.5px] leading-[14px] text-[#e8c786] [overflow-wrap:anywhere]">{m.note}</p>}
+          {m.truncatedAt !== undefined && <p className="mt-[6px] text-[10.5px] leading-[14px] text-[#e8c786]">Resposta cortada no {m.truncatedAt ? `limite de ${m.truncatedAt} tokens` : "máximo do modelo"}.</p>}
           {m.continueError && <p role="alert" className="mt-[4px] text-[10.5px] leading-[14px] text-[#d99a86] [overflow-wrap:anywhere]">Não continuou: {m.continueError}</p>}
           <div className="mt-[10px] flex flex-wrap items-center gap-[6px]">
             {error ? (
@@ -144,7 +148,7 @@ export function AnswerCard({ m, onRegen, onSave, onEnableFallback, onConfigure, 
                 <Chip icon={<RefreshIcon size={11} />} onClick={onRegen}>
                   Tentar de novo
                 </Chip>
-                {m.image && <Chip onClick={onAsText}>Responder em texto</Chip>}
+                {(m.slot === "image" || m.slot === "video") && <Chip onClick={onAsText}>Responder em texto</Chip>}
                 <Chip onClick={onConfigure}>Configurar</Chip>
               </>
             ) : (
@@ -160,7 +164,7 @@ export function AnswerCard({ m, onRegen, onSave, onEnableFallback, onConfigure, 
                 <Chip icon={<BookmarkIcon size={11} fill={m.saved ? "currentColor" : "none"} />} onClick={onSave} active={m.saved}>
                   {m.saved ? "Salvo" : "Salvar"}
                 </Chip>
-                {m.truncatedAt && <Chip onClick={onContinue}>Continuar</Chip>}
+                {m.truncatedAt !== undefined && <Chip onClick={onContinue}>Continuar</Chip>}
               </>
             )}
           </div>

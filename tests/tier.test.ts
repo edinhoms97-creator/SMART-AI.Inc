@@ -1,12 +1,13 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createAi, testAi } from "../src/ai/catalog";
-import { answer, buildQueue, explainEmpty } from "../src/ai/engine";
+import { createAi, createProvider, flattenProviders, testAi } from "../src/ai/catalog";
+import { answer } from "../src/ai/engine";
+import { buildQueue, explainEmpty } from "../src/ai/slots";
 import { base64ToBlob, looksLikeImageModel, wantsImage } from "../src/ai/images";
 import { tierBlock, tierOf } from "../src/ai/tier";
 import type { AiConfig, FailureEvent } from "../src/ai/types";
-import { duplicateAi, loadSettings, SETTINGS_KEY } from "../src/state/settings";
+import { duplicateProvider, loadSettings, SETTINGS_KEY } from "../src/state/settings";
 
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 const OPENROUTER = "https://openrouter.ai/api/v1";
@@ -74,7 +75,9 @@ describe("Free / Pago", () => {
     expect(names(buildQueue(ais, { freeOnly: false }))).toEqual(["Free"]);
     expect(tierBlock(ais[0], false)).toBe("Uso pago não permitido");
     expect(tierBlock({ ...ais[0], allowPaid: true }, true)).toMatch(/apenas modelos Free/);
-    expect(duplicateAi([{ ...ais[0], allowPaid: true }], ais[0].id)[1].allowPaid).toBe(false);
+    const p = createProvider("openai", { models: ["openai/gpt-5"] });
+    p.models[0].allowPaid = true;
+    expect(duplicateProvider([p], p.id)[1].models[0].allowPaid).toBe(false);
   });
 
   it("nenhuma requisição chega ao servidor Pago, nem quando as Free falham", async () => {
@@ -97,11 +100,11 @@ describe("Free / Pago", () => {
   });
 
   it("configuração salva antes dos tiers: pagas voltam sem permissão", () => {
-    const { allowPaid: _a, image: _i, ...old } = ai("Antiga", { model: "openai/gpt-5" });
+    const { allowPaid: _a, caps: _c, keyId: _k, ...old } = ai("Antiga", { model: "openai/gpt-5" });
     vi.stubGlobal("localStorage", { getItem: (k: string) => (k === SETTINGS_KEY ? JSON.stringify({ version: 2, ais: [old] }) : null) });
     const s = loadSettings();
-    expect(s).toMatchObject({ freeOnly: false, ais: [{ name: "Antiga", apiKey: "k", allowPaid: false, image: false, timeoutS: 45 }] });
-    expect(buildQueue(s.ais, s)).toEqual([]);
+    expect(s).toMatchObject({ freeOnly: false, providers: [{ name: "Antiga", apiKey: "k", timeoutS: 45, models: [{ model: "openai/gpt-5", allowPaid: false, caps: ["chat", "code", "vision"] }] }] });
+    expect(buildQueue(flattenProviders(s.providers, null), s)).toEqual([]);
     vi.unstubAllGlobals();
   });
 });
@@ -117,16 +120,16 @@ describe("imagens", () => {
   });
 
   it("pedido de imagem usa só IAs de imagem, e texto só as de texto", () => {
-    const ais = [ai("Texto", { model: "openrouter/free" }), ai("Imagem", { model: "x/flux", allowPaid: true, image: true })];
+    const ais = [ai("Texto", { model: "openrouter/free" }), ai("Imagem", { model: "x/flux", allowPaid: true, caps: ["image"] })];
     expect(names(buildQueue(ais, { freeOnly: false }))).toEqual(["Texto"]);
-    expect(names(buildQueue(ais, { freeOnly: false, image: true }))).toEqual(["Imagem"]);
-    expect(explainEmpty([ais[0]], { freeOnly: false, image: true })).toBe("Nenhuma IA ativa gera imagens (só texto: Texto). Adicione um modelo de imagem nas Configurações.");
+    expect(names(buildQueue(ais, { freeOnly: false, slot: "image" }))).toEqual(["Imagem"]);
+    expect(explainEmpty([ais[0]], { freeOnly: false, slot: "image" })).toContain("Nenhum modelo ativo tem a capacidade Image Creator");
   });
 
   it("primeira falha com 402, segunda devolve a imagem em base64", async () => {
     const a = await serve(402, { error: { message: "sem créditos" } });
     const b = await serve(200, { data: [{ b64_json: PNG }] });
-    const r = await run([ai("A", { baseUrl: a.url, image: true }), ai("B", { baseUrl: b.url, model: "img", image: true })], { image: true });
+    const r = await run([ai("A", { baseUrl: a.url, caps: ["image"] }), ai("B", { baseUrl: b.url, model: "img", caps: ["image"] })], { slot: "image" });
     expect(r.images).toHaveLength(1);
     expect(r.images![0]).toMatchObject({ type: "image/png", size: 70 });
     expect(r.events).toMatchObject([{ name: "A", to: "B", status: 402 }]);
@@ -138,14 +141,14 @@ describe("imagens", () => {
     const good = await serve(200, chunk([{ text: "Aqui está" }, { inlineData: { mimeType: "image/png", data: PNG } }]), true);
     const onlyText = await serve(200, chunk([{ text: "Não gero imagens" }]), true);
     const g = (baseUrl: string, name: string) => createAi("gemini", { name, baseUrl, apiKey: "k", model: "gemini-3.1-flash-lite-image" });
-    const r = await run([g(onlyText.url, "SóTexto"), g(good.url, "Imagem")], { image: true });
+    const r = await run([g(onlyText.url, "SóTexto"), g(good.url, "Imagem")], { slot: "image" });
     expect(r).toMatchObject({ text: "Aqui está", ai: { name: "Imagem" }, events: [{ detail: "O modelo respondeu só com texto: Não gero imagens" }] });
     expect(good.calls[0].body.generationConfig).toEqual({ responseModalities: ["TEXT", "IMAGE"], maxOutputTokens: 2048 });
   });
 
   it("o teste de conexão de um modelo de imagem não gera imagem", async () => {
     const s = await serve(200, { data: [{ id: "img" }] });
-    await expect(testAi(ai("A", { baseUrl: s.url, model: "img", image: true }))).resolves.toMatchObject({ note: expect.stringContaining("sem gerar") });
+    await expect(testAi(ai("A", { baseUrl: s.url, model: "img", caps: ["image"] }))).resolves.toMatchObject({ note: expect.stringContaining("sem gerar") });
     expect(s.calls.map((c) => c.url)).toEqual(["/models"]);
   });
 

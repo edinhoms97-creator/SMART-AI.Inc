@@ -12,9 +12,10 @@ export async function listGeminiModels(apiKey: string, base = GEMINI_URL): Promi
   const start = performance.now();
   const json = await getJson<ModelsResponse>({ url: `${base}/models?pageSize=1000`, headers: { "x-goog-api-key": apiKey }, timeoutMs: LIST_TIMEOUT_MS });
   const models = (json.models ?? [])
-    .filter((m) => m.supportedGenerationMethods?.includes("generateContent"))
+    // vídeo e transcrição usam outra API (interactions), que a lista não anuncia
+    .filter((m) => m.supportedGenerationMethods?.includes("generateContent") || /omni|transcribe/.test(m.name))
     .map((m) => m.name.replace(/^models\//, ""))
-    .filter((id) => /^(gemini|gemma-[4-9])/.test(id) && !/(tts|audio|live|embedding|robotics|computer-use|omni|transcribe|veo)/.test(id));
+    .filter((id) => /^(gemini|gemma-[4-9])/.test(id) && !/(native-audio|live|embedding|robotics|computer-use|decision)/.test(id));
   return { models, ms: Math.round(performance.now() - start) };
 }
 
@@ -51,7 +52,7 @@ export async function chatGemini(apiKey: string, req: ChatRequest, base = GEMINI
       ...(req.system ? { systemInstruction: { parts: [{ text: req.system }] } } : {}),
       contents: req.messages.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [...(m.media ?? []).map((x) => ({ inlineData: { mimeType: x.type, data: x.data } })), { text: m.content }] })),
       generationConfig: {
-        maxOutputTokens: req.maxTokens,
+        ...(req.maxTokens === null ? {} : { maxOutputTokens: req.maxTokens }),
         ...(thinksByDefault(req.model) ? { thinkingConfig: { thinkingLevel: "low" } } : {}),
       },
     },

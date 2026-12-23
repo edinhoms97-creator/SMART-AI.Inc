@@ -102,9 +102,9 @@ export default function App() {
         <p className="relative z-10 pb-6 text-center text-[11px] text-[#7e7e83]">
           Rota atual:{" "}
           <span className="font-medium text-[#cfd5cc]">
-            {system.active ? `${system.route === "fallback" ? "Fallback · " : ""}${system.active.name}` : "nenhum provedor configurado"}
+            {system.active ? `${system.route === "fallback" ? "Fallback · " : ""}${system.active.name} · ${system.active.model}` : "nenhum provedor configurado"}
           </span>
-          {system.queue.length > 1 && ` — fila: ${system.queue.map((a) => a.name).join(" → ")}`}
+          {system.queue.length > 1 && ` — fila: ${system.queue.map((a) => a.model).join(" → ")}`}
         </p>
       )}
 

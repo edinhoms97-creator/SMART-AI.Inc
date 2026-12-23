@@ -1,5 +1,7 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
+import { clampMaxTokens } from "../ai/catalog";
 import { SKILLS } from "../ai/skills";
+import { SLOTS } from "../ai/slots";
 import { activeSkill } from "../state/settings";
 import type { AiSystem } from "../state/useAiSystem";
 import type { ScreenNav } from "../state/useScreenNav";
@@ -8,9 +10,10 @@ import { matches } from "../utils/search";
 import { AiQueue } from "./AiQueue";
 import { AiSheet } from "./AiSheet";
 import { failureLabel, failureSource } from "./AnswerCard";
-import { CloseIcon, MenuIcon, SearchIcon } from "./icons";
+import { CloseIcon, MenuIcon, PencilIcon, SearchIcon } from "./icons";
 import { StatusBar } from "./Phone";
-import { Bar, Chip, FIELD, PrimaryButton, Sheet, Toast, Toggle, useToast } from "./ui";
+import { SlotSheet, slotSummary } from "./SlotSheet";
+import { Bar, Chip, Field, FIELD, PrimaryButton, Sheet, Toast, Toggle, useToast } from "./ui";
 
 const SearchContext = createContext("");
 const DESC = "text-[10.5px] leading-[14px] text-[#7e7e83]";
@@ -88,6 +91,43 @@ function SkillSheet({ system, onClose }: { system: AiSystem; onClose: () => void
   );
 }
 
+/** Quanto cada resposta pode ter. */
+function TokensCard({ system }: { system: AiSystem }) {
+  const { tokens, tokensLimit } = system.settings;
+  const [text, setText] = useState(String(tokensLimit));
+  const auto = tokens === "auto";
+  return (
+    <Card title="Tokens de saída" terms="max_tokens limite ilimitado automático máximo do modelo resposta cortada" className="pb-[13px] pt-[14px]">
+      <CardTitle>Tokens de saída</CardTitle>
+      <div className="mt-[10px] flex flex-wrap gap-[6px]">
+        <Chip active={auto} onClick={() => system.update({ tokens: "auto" })}>
+          Auto (Máximo do modelo) / Ilimitado
+        </Chip>
+        <Chip active={!auto} onClick={() => system.update({ tokens: "manual" })}>
+          Manual
+        </Chip>
+      </div>
+      <p className={cn(DESC, "mt-[9px]")}>{auto ? "Sem teto fixo: cada resposta pode ir até o máximo do modelo. Se o provedor recusar o tamanho ou faltar memória no Ollama, o app reduz e repete." : "Nenhuma resposta passa deste limite. Vale para todos os modelos."}</p>
+      {!auto && (
+        <div className="mt-[9px]">
+          <Field
+            label="Limite por resposta (tokens)"
+            inputMode="numeric"
+            value={text}
+            onChange={(e) => setText(e.target.value.replace(/\D/g, ""))}
+            onBlur={() => {
+              const tokensLimit = clampMaxTokens(text);
+              setText(String(tokensLimit));
+              system.update({ tokensLimit });
+            }}
+            hint="De 16 a 65536"
+          />
+        </div>
+      )}
+    </Card>
+  );
+}
+
 const time = (at: number) => new Date(at).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 export function SettingsScreen({ system, nav, bleed }: { system: AiSystem; nav: ScreenNav; bleed: boolean }) {
@@ -100,7 +140,9 @@ export function SettingsScreen({ system, nav, bleed }: { system: AiSystem; nav: 
   const skill = activeSkill(settings);
   // no primeiro uso, quem abre os painéis é o onboarding
   const aiSheet = settings.onboarded && nav.sheet?.startsWith("ia:") ? nav.sheet.slice(3) : null;
-  const editing = settings.ais.find((a) => a.id === aiSheet);
+  const editing = settings.providers.find((a) => a.id === aiSheet);
+
+  const slotSheet = SLOTS.find((s) => `slot:${s.id}` === nav.sheet)?.id;
 
   return (
     <div className="relative h-full w-full bg-[#121213] text-white" style={{ backgroundImage: "radial-gradient(90% 40% at 50% 0%, rgba(255,255,255,.04), transparent 70%)" }}>
@@ -162,11 +204,31 @@ export function SettingsScreen({ system, nav, bleed }: { system: AiSystem; nav: 
               </div>
             </Card>
 
-            <Card title="Fila de IAs" terms={`free pago gratuito permitir pagos imagem provedor modelo api key chave ordem prioridade timeout max_tokens adicionar ${settings.ais.map((a) => `${a.name} ${a.model}`).join(" ")}`} className="pb-[13px] pt-[14px]">
+            <Card title="Fila de IAs" terms={`free pago gratuito permitir pagos imagem provedor modelo api key chave ordem prioridade rotação timeout adicionar ${settings.providers.map((p) => `${p.name} ${p.models.map((m) => m.model).join(" ")}`).join(" ")}`} className="pb-[13px] pt-[14px]">
               <CardTitle>Fila de IAs</CardTitle>
-              <p className={cn(DESC, "mt-[5px]")}>Se a 1ª falhar, a próxima ativa responde</p>
+              <p className={cn(DESC, "mt-[5px]")}>Se um modelo falhar, responde o próximo da mesma chave e, depois, a próxima chave</p>
               <AiQueue system={system} nav={nav} />
             </Card>
+
+            <Card title="Especialidades" terms={`slots auto manual capacidade modo ${SLOTS.map((s) => `${s.name} ${s.description}`).join(" ")}`} className="pb-[5px] pt-[14px]">
+              <CardTitle>Especialidades</CardTitle>
+              <p className={cn(DESC, "mt-[5px]")}>Quem responde em cada modo do chat</p>
+              <ul className="mt-[4px] divide-y divide-white/[0.08]">
+                {SLOTS.map((s) => (
+                  <li key={s.id}>
+                    <button type="button" aria-label={`Configurar ${s.name}`} onClick={() => nav.openSheet(`slot:${s.id}`)} className="flex w-full items-center gap-[8px] py-[8px] text-left transition active:opacity-70">
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[13px] font-medium leading-[17px] text-[#f1f1f3]">{s.name}</span>
+                        <span className={cn(DESC, "block truncate")}>{slotSummary(system, s.id)}</span>
+                      </span>
+                      <PencilIcon size={13} className="shrink-0 text-[#86868b]" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+
+            <TokensCard system={system} />
 
             {/* Consumo e Latência */}
             <Card title="Consumo e Latência" terms="métricas velocidade tokens vram memória" className="pb-[14px] pt-[14px]">
@@ -227,6 +289,7 @@ export function SettingsScreen({ system, nav, bleed }: { system: AiSystem; nav: 
                       </div>
                       <div className="text-[#d2d2d5]">
                         {failureSource(e)} → {e.to ?? "sem alternativa"}
+                        {!!e.skipped && ` (${e.skipped} da mesma chave ${e.skipped === 1 ? "pulado" : "pulados"}: teriam o mesmo erro)`}
                       </div>
                       <div className="line-clamp-3 text-[10.5px] leading-[14px] text-[#7e7e83]">{e.detail}</div>
                     </li>
@@ -256,7 +319,8 @@ export function SettingsScreen({ system, nav, bleed }: { system: AiSystem; nav: 
       </div>
 
       <Toast msg={msg} bottom={22} />
-      {(editing || aiSheet === "nova") && <AiSheet key={aiSheet} ai={editing} system={system} onClose={nav.back} />}
+      {(editing || aiSheet === "nova") && <AiSheet key={aiSheet} provider={editing} system={system} onClose={nav.back} />}
+      {slotSheet && <SlotSheet id={slotSheet} system={system} onClose={nav.back} />}
       {nav.sheet === "skill" && <SkillSheet key={skill.id} system={system} onClose={nav.back} />}
     </div>
   );

@@ -1,11 +1,12 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
-import { chatWith, createAi, normalizeAi, testAi } from "../src/ai/catalog";
+import { chatWith, createAi, createProvider, normalizeProvider, testAi } from "../src/ai/catalog";
 import { forcedFailure } from "../src/ai/debug";
-import { answer, AnswerError, buildQueue, type Progress } from "../src/ai/engine";
+import { answer, AnswerError, type Progress } from "../src/ai/engine";
 import { chatGemini, GEMINI_DEFAULT, listGeminiModels, suggestGeminiModel } from "../src/ai/gemini";
 import { normalizeOllamaUrl } from "../src/ai/ollama";
+import { buildQueue } from "../src/ai/slots";
 import type { AiConfig, ChatRequest, FailureEvent } from "../src/ai/types";
 import { buildContext, type Msg } from "../src/state/chatStore";
 
@@ -195,15 +196,12 @@ describe("fila e fallback", () => {
 describe("limites por IA", () => {
   const chat = (ai: AiConfig) => chatWith(ai, { system: "", messages: [{ role: "user", content: "x" }], signal: new AbortController().signal, onText: () => {} });
 
-  it("max_tokens: 2048 por padrão, o valor configurado quando muda, nunca 65536", async () => {
+  it("max_tokens: omitido no automático, e o valor do usuário no manual", async () => {
     const seen: any[] = [];
     const url = await serve(openaiOk("ok", seen));
-    await chat(cloud(url, "a"));
-    await chat(cloud(url, "a", { maxTokens: 1024 }));
-    await chat(cloud(url, "a", { maxTokens: 65536 }));
-    await chat(cloud(url, "a", { maxTokens: NaN }));
-    expect(seen.map((b) => b.max_tokens)).toEqual([2048, 1024, 8192, 2048]);
-    expect(normalizeAi(cloud(url, "a", { maxTokens: 65536 })).maxTokens).toBe(8192);
+    for (const maxTokens of [null, 1024, 8192, NaN]) await chat(cloud(url, "a", { maxTokens }));
+    expect(seen.map((b) => b.max_tokens)).toEqual([undefined, 1024, 8192, 2048]);
+    expect(Object.keys(seen[0])).not.toContain("max_tokens");
   });
 
   it("envia a chave como Bearer para a Base URL da própria IA", async () => {
@@ -310,7 +308,7 @@ describe("regras auxiliares", () => {
   it("normaliza endereços e sugere nomes", () => {
     expect(normalizeOllamaUrl("192.168.0.10")).toBe("http://192.168.0.10:11434");
     expect(normalizeOllamaUrl(" http://pc:11434/api/ ")).toBe("http://pc:11434");
-    expect(normalizeAi(createAi("openai", { name: " ", baseUrl: "api.groq.com/openai/v1/chat/completions" }))).toMatchObject({ name: "Groq", baseUrl: "https://api.groq.com/openai/v1" });
+    expect(normalizeProvider(createProvider("openai", { name: " ", baseUrl: "api.groq.com/openai/v1/chat/completions" }))).toMatchObject({ name: "Groq", baseUrl: "https://api.groq.com/openai/v1" });
     expect(createAi("ollama", { model: "llama3.1:8b" }).name).toBe("Llama 3.1 (Local)");
   });
 

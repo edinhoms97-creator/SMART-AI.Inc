@@ -6,9 +6,9 @@ type Billable = Pick<AiConfig, "adapter" | "baseUrl" | "model" | "billing">;
 
 /**
  * Gemini com tier gratuito na tabela de preços oficial (dez/2026). Pro, Carbon, Neon e todos os
- * modelos de imagem ficam de fora, e um modelo desconhecido é tratado como pago.
+ * modelos de imagem e vídeo ficam de fora, e um modelo desconhecido é tratado como pago.
  */
-const GEMINI_FREE = /^(gemini-(helium|4-hydrogen|\d+(\.\d+)?-flash(-lite)?|flash(-lite)?-latest)|gemma-.+)$/;
+const GEMINI_FREE = /^(gemini-(helium|4-hydrogen|\d+(\.\d+)?-flash(-lite)?|flash(-lite)?-latest|3-flash-preview|3\.8-flash(-lite)?-tts|3\.1-flash-tts-preview|2\.5-flash-preview-tts|3\.5-transcribe|transcribe-1)|gemma-.+)$/;
 
 export interface TierInfo {
   tier: Tier;

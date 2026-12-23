@@ -20,9 +20,11 @@ const MAGIC: [string, (b: Uint8Array) => boolean][] = [
   ["image/gif", (b) => b[0] === 0x47 && b[1] === 0x49],
 ];
 
+export const fromBase64 = (data: string) => Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+
 /** O tipo vem dos bytes: nem todo provedor informa, e o nome do arquivo depende dele. */
 export function base64ToBlob(data: string, mime?: string): Blob {
-  const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+  const bytes = fromBase64(data);
   const type = MAGIC.find(([, is]) => is(bytes))?.[0] ?? mime;
   if (!type?.startsWith("image/")) throw new ProviderError("5xx", "O provedor devolveu um arquivo que não é imagem");
   return new Blob([bytes], { type });
@@ -72,7 +74,7 @@ export async function imageGemini(baseUrl: string, apiKey: string, req: ImageReq
     headers: { "x-goog-api-key": apiKey },
     body: {
       contents: [{ role: "user", parts: [{ text: req.prompt }] }],
-      generationConfig: { responseModalities: ["TEXT", "IMAGE"], maxOutputTokens: req.maxTokens },
+      generationConfig: { responseModalities: ["TEXT", "IMAGE"], ...(req.maxTokens === null ? {} : { maxOutputTokens: req.maxTokens }) },
     },
     signal: req.signal,
     timeoutMs: req.timeoutMs,

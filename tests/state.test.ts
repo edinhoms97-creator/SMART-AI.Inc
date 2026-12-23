@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createAi } from "../src/ai/catalog";
-import { buildQueue } from "../src/ai/engine";
+import { createAi, createProvider, flattenProviders } from "../src/ai/catalog";
 import { GEMINI_DEFAULT } from "../src/ai/gemini";
+import { buildQueue, slotFor } from "../src/ai/slots";
+import { tierOf } from "../src/ai/tier";
+import type { Provider } from "../src/ai/types";
 import { ChatStore } from "../src/state/chatStore";
-import { defaultSettings, duplicateAi, loadSettings, moveAi, removeAi, saveSettings, SETTINGS_KEY, toggleAi, upsertAi } from "../src/state/settings";
+import { defaultSettings, duplicateProvider, loadSettings, maxTokensOf, move, patchItem, patchModel, remove, saveSettings, SETTINGS_KEY, type Settings, upsert } from "../src/state/settings";
 
 const disk = new Map<string, string>();
 beforeEach(() => {
@@ -15,55 +17,102 @@ beforeEach(() => {
   });
 });
 
-describe("fila de IAs", () => {
+describe("chaves e modelos", () => {
   const names = (l: { name: string }[]) => l.map((a) => a.name);
+  const flat = (s: Settings) => flattenProviders(s.providers, maxTokensOf(s));
 
-  it("sugestão inicial: Gemini, OpenRouter e Ollama desligado; dupla passagem desligada", () => {
+  it("sugestão inicial: Gemini, OpenRouter e Ollama desligado; tokens no automático", () => {
     const s = loadSettings();
-    expect(s.ais).toMatchObject([
-      { adapter: "gemini", name: "Gemini", model: GEMINI_DEFAULT, enabled: true, maxTokens: 2048, timeoutS: 45 },
-      { adapter: "openai", name: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1", enabled: true, maxTokens: 2048 },
-      { adapter: "ollama", baseUrl: "http://127.0.0.1:11434", enabled: false },
+    expect(s.providers).toMatchObject([
+      { adapter: "gemini", name: "Gemini", enabled: true, timeoutS: 45 },
+      { adapter: "openai", name: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1", enabled: true, models: [{ model: "openrouter/free" }] },
+      { adapter: "ollama", baseUrl: "http://127.0.0.1:11434", enabled: false, timeoutS: 120, models: [] },
     ]);
+    expect(s.providers[0].models[0].model).toBe(GEMINI_DEFAULT);
+    expect(s.providers[0].models.length).toBeGreaterThan(1); // já rotaciona dentro da chave
     expect(JSON.stringify(s)).not.toContain("arena");
-    expect(s.twoPass).toBe(false);
-    expect(buildQueue(s.ais, s)).toEqual([]); // sem chave, nada é chamado
+    expect(s).toMatchObject({ twoPass: false, tokens: "auto", slot: "chat" });
+    expect(flat(s).every((a) => a.maxTokens === null && tierOf(a) === "free")).toBe(true);
+    expect(buildQueue(flat(s), s)).toEqual([]); // sem chave, nada é chamado
   });
 
-  it("adiciona, reordena, liga/desliga, duplica, exclui e persiste no localStorage", () => {
-    let ais = defaultSettings().ais.slice(0, 0);
-    for (const n of ["A", "B", "C", "D"]) ais = upsertAi(ais, createAi("openai", { name: n, baseUrl: "https://exemplo.com/v1", model: n, billing: "free", maxTokens: 1024, timeoutS: 30 }));
-    ais = moveAi(ais, ais[3].id, -1); // A B D C
-    ais = moveAi(ais, ais[0].id, 1); // B A D C
-    expect(moveAi(ais, ais[0].id, -1)).toBe(ais); // a primeira não sobe
-    ais = toggleAi(ais, ais[1].id, false); // A desligada
-    saveSettings({ ...defaultSettings(), ais });
+  it("chaves e modelos: adiciona, reordena, liga/desliga, duplica, exclui e persiste", () => {
+    let l: Provider[] = [];
+    for (const n of ["A", "B", "C"]) l = upsert(l, createProvider("openai", { name: n, baseUrl: "https://exemplo.com/v1", billing: "free", models: [`${n}1`, `${n}2`] }));
+    l = move(l, 2, -1); // A C B
+    expect(move(l, 0, -1)).toBe(l); // a primeira não sobe
+    l = patchItem(l, l[1].id, { enabled: false }); // C desligada
+    l = l.map((p) => (p.name === "A" ? { ...p, models: move(p.models, 0, 1) } : p)); // A2 A1
+    l = patchModel(l, l[2].models[0].id, { enabled: false }); // B1 desligado
+    saveSettings({ ...defaultSettings(), providers: l });
 
-    let back = loadSettings().ais;
-    expect(back).toEqual(ais);
-    expect(names(back)).toEqual(["B", "A", "D", "C"]);
-    expect(names(buildQueue(back, { freeOnly: false }))).toEqual(["B", "D", "C"]);
+    const s = loadSettings();
+    expect(s.providers).toEqual(l);
+    expect(names(s.providers)).toEqual(["A", "C", "B"]);
+    expect(buildQueue(flat(s), { freeOnly: false }).map((a) => a.model)).toEqual(["A2", "A1", "B2"]);
 
-    back = duplicateAi(back, back[2].id);
-    expect(back[3]).toMatchObject({ name: "D (cópia)", model: "D", enabled: false });
-    expect(new Set(back.map((a) => a.id)).size).toBe(5);
-    back = removeAi(back, back[0].id);
-    back = upsertAi(back, { ...back[0], name: "A2", enabled: true });
-    saveSettings({ ...loadSettings(), ais: back });
-    expect(names(loadSettings().ais)).toEqual(["A2", "D", "D (cópia)", "C"]);
+    const back = duplicateProvider(s.providers, s.providers[0].id);
+    expect(back[1]).toMatchObject({ name: "A (cópia)", enabled: false });
+    expect(new Set(back.flatMap((p) => [p.id, ...p.models.map((m) => m.id)])).size).toBe(4 + 8);
+    expect(names(remove(back, back[0].id))).toEqual(["A (cópia)", "C", "B"]);
   });
 
-  it("fila esvaziada pelo usuário continua vazia", () => {
-    saveSettings({ ...defaultSettings(), ais: [] });
-    expect(loadSettings().ais).toEqual([]);
+  it("fila esvaziada pelo usuário continua vazia; limite manual fica na faixa aceita", () => {
+    saveSettings({ ...defaultSettings(), providers: [], tokens: "manual", tokensLimit: 999999 });
+    expect(loadSettings()).toMatchObject({ providers: [], tokensLimit: 65536 });
+    expect(maxTokensOf(loadSettings())).toBe(65536);
   });
 
-  it("corrige max_tokens inseguro que esteja salvo", () => {
-    saveSettings({ ...defaultSettings(), ais: [createAi("openai", { maxTokens: 65536 })] });
-    expect(loadSettings().ais[0].maxTokens).toBe(8192);
+  const v2 = (name: string, adapter: string, baseUrl: string, apiKey: string, model: string, extra = {}) => ({ id: name, name, adapter, baseUrl, apiKey, model, maxTokens: 2048, timeoutS: 45, enabled: true, allowPaid: false, image: false, ...extra });
+  const GEM = "https://generativelanguage.googleapis.com/v1beta";
+  const GROQ = "https://api.groq.com/openai/v1";
+
+  it("migra a versão 1.4: IAs da mesma chave viram modelos dela, com permissões e estado", () => {
+    disk.set(
+      SETTINGS_KEY,
+      JSON.stringify({
+        version: 2,
+        onboarded: true,
+        freeOnly: true,
+        ais: [
+          v2("Gemini", "gemini", GEM, "G", "gemini-3.5-flash-lite", { maxTokens: 4096 }),
+          v2("Gemini reserva", "gemini", GEM, "G", "gemini-3.8-flash", { enabled: false }),
+          v2("Gemini imagem", "gemini", GEM, "G", "gemini-3.1-flash-image", { image: true, allowPaid: true }),
+          v2("Outra conta", "gemini", GEM, "G2", "gemini-3.5-flash-lite"),
+          v2("Local", "ollama", "http://pc:11434", "", "llama3.1:8b", { enabled: false }),
+        ],
+      })
+    );
+    const s = loadSettings();
+    expect(s).toMatchObject({ version: 3, onboarded: true, freeOnly: true, tokens: "auto", tokensLimit: 4096, slots: { chat: { mode: "auto" } } });
+    expect(s).not.toHaveProperty("ais");
+    expect(s.providers).toMatchObject([
+      {
+        name: "Gemini",
+        apiKey: "G",
+        enabled: true,
+        models: [
+          { model: "gemini-3.5-flash-lite", enabled: true },
+          { model: "gemini-3.8-flash", enabled: false },
+          { model: "gemini-3.1-flash-image", allowPaid: true, caps: ["image"] },
+        ],
+      },
+      { name: "Outra conta", apiKey: "G2", models: [{ model: "gemini-3.5-flash-lite" }] },
+      { name: "Local", enabled: false, timeoutS: 120, models: [{ model: "llama3.1:8b", enabled: true }] },
+    ]);
+    // salvar e reabrir não muda nada
+    saveSettings(s);
+    expect(loadSettings()).toEqual(s);
   });
 
-  it("migra a configuração do APK anterior sem perder chaves", () => {
+  it("migração não muda a ordem de uma fila que alternava entre chaves", () => {
+    disk.set(SETTINGS_KEY, JSON.stringify({ version: 2, ais: [v2("g1", "openai", GROQ, "Q", "m1"), v2("gem", "gemini", GEM, "G", "gemini-3.8-flash"), v2("g2", "openai", GROQ, "Q", "m2")] }));
+    const s = loadSettings();
+    expect(s.providers).toHaveLength(2);
+    expect(buildQueue(flat(s), { freeOnly: false, choice: s.slots.chat }).map((a) => a.model)).toEqual(["m1", "gemini-3.8-flash", "m2"]);
+  });
+
+  it("migra a configuração do primeiro APK sem perder chaves", () => {
     disk.set(
       SETTINGS_KEY,
       JSON.stringify({
@@ -79,11 +128,10 @@ describe("fila de IAs", () => {
     );
     const s = loadSettings();
     expect(s).toMatchObject({ onboarded: true, twoPass: false });
-    expect(s.ais).toMatchObject([
-      { name: "Gemini", apiKey: "G", model: GEMINI_DEFAULT, timeoutS: 45 },
-      { name: "OpenRouter", apiKey: "O", model: "google/gemma-4-26b-a4b-it:free", maxTokens: 2048 },
-      { name: "OpenRouter 2", apiKey: "O", model: "x/y" },
-      { name: "Llama 3.1 (Local)", baseUrl: "http://pc:11434", enabled: true },
+    expect(s.providers).toMatchObject([
+      { name: "Gemini", apiKey: "G", timeoutS: 45, models: [{ model: GEMINI_DEFAULT }] },
+      { name: "OpenRouter", apiKey: "O", models: [{ model: "google/gemma-4-26b-a4b-it:free" }, { model: "x/y", allowPaid: false }] },
+      { name: "Ollama local", baseUrl: "http://pc:11434", enabled: true, timeoutS: 120, models: [{ model: "llama3.1:8b" }] },
     ]);
   });
 });
@@ -93,6 +141,7 @@ describe("conversas", () => {
   const make = () =>
     new ChatStore(() => ({
       settings: defaultSettings(),
+      can: () => true,
       ask: async (messages) => ({ text: `eco: ${messages.at(-1)!.content}`, firstTokenMs: 1, totalMs: 2, ai, events: [] }),
     }));
   const settled = () => new Promise((r) => setTimeout(r, 0));
@@ -113,6 +162,27 @@ describe("conversas", () => {
     const again = make().getSnapshot();
     expect(again.activeId).toBe(first);
     expect(again.messages.map((m) => m.text)).toEqual(["primeira pergunta", "eco: primeira pergunta"]);
+  });
+
+  it("manda cada pedido ao slot certo e guarda qual atendeu", async () => {
+    const asked: string[] = [];
+    let slot: Settings["slot"] = "chat";
+    const store = new ChatStore(() => ({
+      settings: { ...defaultSettings(), slot },
+      can: (s) => s === "vision",
+      ask: async (_m, _s, _p, o) => (asked.push(o!.slot!), { text: "ok", totalMs: 1, ai, events: [] }),
+    }));
+    const go = async (...a: Parameters<ChatStore["send"]>) => (store.send(...a), settled());
+    await go("oi");
+    await go("Gere uma imagem de um gato");
+    await go("crie um vídeo de um gato");
+    slot = "code";
+    await go("crie uma imagem de botão");
+    expect(asked).toEqual(["chat", "image", "video", "code"]);
+    expect(store.getSnapshot().messages.at(-1)).toMatchObject({ slot: "code", ai: "Teste", model: "m" });
+    expect(slotFor("chat", "leia", ["image/png"], (s) => s === "vision")).toBe("vision");
+    expect(slotFor("chat", "leia", ["image/png"], () => false)).toBe("chat"); // sem modelo de visão, tenta o chat e mostra o motivo
+    expect(slotFor("chat", "", ["audio/mp3"], () => true)).toBe("audio");
   });
 
   it("a resposta chega à conversa certa depois de trocar", async () => {

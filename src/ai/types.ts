@@ -2,17 +2,48 @@ export type AdapterId = "gemini" | "openai" | "ollama";
 
 export type Tier = "free" | "paid";
 
-/** Uma IA da fila: um modelo em um provedor, com seus próprios limites. */
-export interface AiConfig {
+/** O que um modelo faz. Cada capacidade tem um slot de mesmo nome. */
+export type Capability = "chat" | "image" | "video" | "code" | "vision" | "audio";
+
+/** Um modelo dentro de uma chave. */
+export interface ModelConfig {
   id: string;
-  /** Nome de exibição. */
+  model: string;
+  enabled: boolean;
+  /** Liberação explícita do usuário: sem ela, um modelo pago nunca é chamado. */
+  allowPaid: boolean;
+  caps: Capability[];
+}
+
+/** Uma API key (ou servidor) com seus modelos, na ordem de rotação. */
+export interface Provider {
+  id: string;
+  name: string;
+  adapter: AdapterId;
+  baseUrl: string;
+  apiKey: string;
+  /** Tempo máximo sem receber dados, em segundos. */
+  timeoutS: number;
+  enabled: boolean;
+  /** Perfil da conta, quando a cobrança depende dela. */
+  billing?: Tier;
+  models: ModelConfig[];
+}
+
+/** O que o roteador chama: um modelo com os dados da sua chave. */
+export interface AiConfig {
+  /** Id do modelo. */
+  id: string;
+  /** Modelos da mesma chave têm o mesmo keyId. */
+  keyId: string;
+  /** Nome de exibição da chave. */
   name: string;
   adapter: AdapterId;
   baseUrl: string;
   apiKey: string;
   model: string;
-  /** Teto de tokens de cada resposta. */
-  maxTokens: number;
+  /** Teto de tokens de cada resposta; null = o máximo do modelo. */
+  maxTokens: number | null;
   /** Tempo máximo sem receber dados, em segundos. */
   timeoutS: number;
   enabled: boolean;
@@ -20,8 +51,7 @@ export interface AiConfig {
   billing?: Tier;
   /** Liberação explícita do usuário: sem ela, um modelo pago nunca é chamado. */
   allowPaid: boolean;
-  /** Gera imagens em vez de texto. */
-  image: boolean;
+  caps: Capability[];
 }
 
 /** Imagem, áudio ou vídeo anexado, em base64. */
@@ -43,8 +73,10 @@ export interface ChatRequest {
   signal: AbortSignal;
   /** Tempo máximo sem receber dados: vale para o primeiro token e entre trechos. */
   timeoutMs: number;
-  /** Teto de tokens da resposta, enviado em toda chamada. */
-  maxTokens: number;
+  /** Teto de tokens da resposta; null = o máximo do modelo. */
+  maxTokens: number | null;
+  /** Só no Ollama: janela de contexto reduzida por falta de memória. */
+  numCtx?: number;
   /** Recebe o texto acumulado a cada trecho. */
   onText: (text: string) => void;
 }
@@ -54,7 +86,7 @@ export interface ImageRequest {
   prompt: string;
   signal: AbortSignal;
   timeoutMs: number;
-  maxTokens: number;
+  maxTokens: number | null;
 }
 
 export interface ImageResult {
@@ -71,6 +103,8 @@ export interface ChatResult {
   tokensPerSecond?: number;
   /** A resposta parou no teto de tokens. */
   truncated?: boolean;
+  /** Teto usado na chamada; ausente quando foi o máximo do modelo. */
+  limit?: number;
 }
 
 /** limite = o modelo gastou o teto de tokens sem escrever a resposta. */
@@ -81,6 +115,8 @@ interface ErrorDetails {
   status?: number;
   retryAfterMs?: number;
   simulated?: boolean;
+  /** A falha atinge também os outros modelos da mesma chave: todos, ou só os gratuitos. */
+  scope?: "key" | "free";
 }
 
 export class ProviderError extends Error {
@@ -88,12 +124,14 @@ export class ProviderError extends Error {
   readonly status?: number;
   readonly retryAfterMs?: number;
   readonly simulated: boolean;
+  readonly scope?: "key" | "free";
   constructor(kind: FailureKind, message: string, d: ErrorDetails = {}) {
     super(message);
     this.kind = kind;
     this.status = d.status;
     this.retryAfterMs = d.retryAfterMs;
     this.simulated = d.simulated ?? false;
+    this.scope = d.scope;
   }
 }
 
@@ -108,7 +146,9 @@ export interface FailureEvent {
   name?: string;
   /** Modelo que falhou. */
   from: string;
-  /** Quem assumiu, ou null se ninguém. */
+  /** Quantos modelos da mesma chave foram pulados, por terem o mesmo problema. */
+  skipped?: number;
+  /** Quem assumiu, ou null se ninguém: o modelo, se for da mesma chave, ou o nome da outra chave. */
   to: string | null;
   kind: FailureKind;
   status?: number;

@@ -14,7 +14,7 @@ npm run build       # gera dist/ (index.html único + manifest, ícones e servic
 
 ## Fila de IAs
 
-A engrenagem no topo do chat abre as Configurações, onde fica a fila: quantas IAs você quiser, cada uma com nome, Base URL, API key, modelo, `max_tokens`, timeout e liga/desliga. Dá para reordenar, editar, duplicar, excluir e testar cada uma. A fila inicial sugerida é Gemini, OpenRouter e Ollama (desligado).
+A engrenagem no topo do chat abre as Configurações, onde fica a fila de chaves: quantas você quiser, cada uma com nome, Base URL, API key, timeout e **vários modelos**. Chaves e modelos podem ser ligados, desligados, reordenados e removidos. A fila inicial sugerida é Gemini, OpenRouter e Ollama (desligado).
 
 | Tipo | Serve para |
 | --- | --- |
@@ -22,9 +22,32 @@ A engrenagem no topo do chat abre as Configurações, onde fica a fila: quantas 
 | Compatível com OpenAI | OpenRouter, Groq, OpenAI, Arena, LM Studio, vLLM ou outra Base URL |
 | Ollama local | `http://127.0.0.1:11434` ou o IP da rede |
 
-- `max_tokens`: 2048 por padrão e no máximo 8192. É enviado em toda chamada.
-- Timeout: 45s por padrão, contado enquanto não chegam dados.
-- **Testar conexão** faz uma chamada curta e real ao modelo. Mostra a latência ou o código HTTP com a mensagem do provedor.
+- Cada modelo tem ID, selo Free ou Pago e capacidades: Chatbot / Agente, Imagem, Vídeo, Code, Visão / OCR e Áudio. O app as sugere pelo ID, e você pode corrigi-las.
+- Timeout sem receber dados: 45 s por padrão na nuvem; 120 s no Ollama, com mínimo de 90 s.
+- **Testar conexão** faz uma chamada curta e real a cada modelo da chave. Mostra a latência ou o código HTTP com a mensagem do provedor. Em modelos de imagem, vídeo e voz, confere só a chave e o ID, para não gerar cobrança.
+
+### Especialidades
+
+O seletor no topo do chat escolhe o modo; em **Especialidades**, nas Configurações, cada um tem sua própria fila:
+
+| Modo | O que faz |
+| --- | --- |
+| Chatbot / Agente | Conversa e tarefas em etapas. Passa pedidos evidentes de imagem ou vídeo e anexos de imagem ou áudio ao modo próprio |
+| Image Creator | Gera imagens |
+| Video Creator | Gera vídeo (Gemini Omni ou OpenRouter, pagos). Sem modelo de vídeo, entrega roteiro e prompt otimizado, com aviso |
+| Code | Código, preview ao vivo e mapeamento em JSON |
+| Visão / OCR | Lê imagens, prints e documentos digitalizados |
+| Áudio / Voz | Transcreve o áudio anexado e responde com voz, se houver um modelo TTS |
+
+- **Auto (Melhor disponível):** as chaves na ordem da fila e, dentro de cada uma, os modelos especializados no modo primeiro.
+- **Manual:** só os modelos escolhidos, na ordem definida por você.
+
+### Tokens de saída
+
+- **Auto (Máximo do modelo) / Ilimitado**, o padrão: `max_tokens` não é enviado, e vale o máximo do modelo. Só a Arena, que exige o campo, recebe 65536. No Ollama, `num_predict` é -1.
+- **Manual:** um limite de 16 a 65536 para todos os modelos.
+
+Se o provedor recusar o limite (HTTP 400, 413 ou 422) ou o Ollama ficar sem memória, o app reduz para o valor aceito e repete no mesmo modelo.
 
 Para usar no celular o Ollama do computador, inicie-o com `OLLAMA_HOST=0.0.0.0` e informe o IP do computador. No navegador, a origem da página também precisa estar em `OLLAMA_ORIGINS`, e uma página HTTPS não consegue acessar o Ollama por HTTP. O app Android não tem essa segunda limitação.
 
@@ -32,21 +55,26 @@ As chaves ficam só no aparelho (`localStorage`), **sem criptografia**.
 
 ### Free e Pago
 
-Cada IA mostra o selo **Free** ou **Pago**. O app classifica pelo que se sabe do provedor e, na dúvida, trata como Pago:
+Cada modelo mostra o selo **Free** ou **Pago**. O app classifica pelo que se sabe do provedor e, na dúvida, trata como Pago:
 
 - **OpenRouter:** só `openrouter/free` e modelos `:free` são Free. **OpenAI e Arena:** sempre Pago.
 - **Gemini:** os Flash com tier gratuito são Free; Pro e modelos de imagem são Pagos.
-- **Gemini, Groq e outras URLs:** a cobrança depende da conta da chave, então o perfil Free/Pago é escolhido na edição da IA. Se o projeto do Google tiver faturamento ativo, marque Pago.
+- **Gemini, Groq e outras URLs:** a cobrança depende da conta da chave, então o perfil Free/Pago é escolhido na edição da chave. Se o projeto do Google tiver faturamento ativo, marque Pago.
 
-Uma IA Paga só é chamada com **Permitir Pagos** ligado nela. A permissão vale para aquele modelo: trocar o modelo a desliga. Com **Apenas modelos Free** ligado, toda IA Paga é ignorada, mesmo as permitidas.
+Um modelo Pago só é chamado com **Permitir Pagos** ligado nele. Trocar o modelo desliga a permissão. Com **Apenas modelos Free** ligado, todo modelo Pago é ignorado, mesmo os permitidos.
 
 ### Fallback
 
-Cada mensagem percorre as IAs ativas na ordem da fila. Qualquer falha (401, 402, 429, 5xx, timeout, rede ou CORS) é registrada com o motivo real e a próxima é chamada na hora. Só a última da fila é repetida, até 2 vezes com espera curta, em 429 e 5xx. A resposta mostra qual IA e modelo responderam e o tempo. Se todas falharem, o card de erro lista cada tentativa.
+Se um modelo falha (402, 429, 5xx, timeout etc.), o motivo real é registrado e o próximo modelo **da mesma chave** é chamado na hora; depois dele, a próxima chave da fila. Os demais modelos só são pulados quando teriam a mesma falha:
+
+- chave inválida (401) ou servidor inacessível: pula a chave;
+- limite diário dos modelos gratuitos do OpenRouter: pula os `:free` daquela chave.
+
+Só o último da fila é repetido, até 2 vezes com espera curta, em 429 e 5xx. O rodapé mostra modo, provedor, modelo e tempo (`Code · Groq · openai/gpt-oss-120b · 1.4 s`). Se todos falharem, o card de erro lista cada tentativa.
 
 ### Imagens
 
-IAs marcadas como **Gera imagens** (detectado pelo ID do modelo) atendem só pedidos de imagem, como "gere uma imagem de…", ou qualquer texto enviado com o botão de imagem do campo de mensagem. Funciona com modelos de imagem do Gemini e com `/images` do OpenRouter ou `/images/generations` compatível com OpenAI. Cada pedido gera uma imagem nova; não há edição de imagens anteriores. As imagens ficam no IndexedDB e podem ser salvas na galeria (Android) ou baixadas (navegador).
+Modelos com a capacidade **Imagem** atendem o modo Image Creator, pedidos como "gere uma imagem de…" e textos enviados com o botão de imagem do campo de mensagem. Funciona com modelos de imagem do Gemini e com `/images` do OpenRouter ou `/images/generations` compatível com OpenAI. Cada pedido gera uma imagem nova; não há edição de imagens anteriores. As imagens ficam no IndexedDB e podem ser salvas na galeria (Android) ou baixadas (navegador).
 
 ### Preview de interface
 
@@ -70,8 +98,8 @@ Toda resposta de texto leva, junto da skill, instruções de entrega (`DELIVERY_
 
 - **PDF e DOCX** saem de Markdown; **XLSX**, de CSV (várias abas e fórmulas); **PNG, JPG e WebP**, de um desenho em SVG. HTML, CSS, JS, JSON, CSV, MD, SVG, código etc. são gravados como texto. Imagens geradas por modelos de imagem podem ser salvas em PNG, JPG ou WebP.
 - O PDF aceita só o alfabeto latino e perde os emojis; para outros alfabetos, use DOCX.
-- PPTX, áudio, vídeo e executáveis não são gerados: o app avisa em vez de criar um arquivo que não abre.
-- Um arquivo cortado pelo `max_tokens` só pode ser baixado depois de **Continuar**.
+- PPTX e executáveis não são gerados, nem áudio e vídeo como arquivo de resposta em texto: o app avisa em vez de criar um arquivo que não abre.
+- Um arquivo cortado pelo limite de tokens só pode ser baixado depois de **Continuar**.
 - No Android, ficam em Downloads/Neura AI (imagens geradas, em Imagens/Neura AI).
 
 No campo de mensagem, Enter quebra a linha; só o botão envia.
@@ -110,14 +138,14 @@ A skill ativa vira o system prompt da chamada. Com **Dupla passagem**, o modelo 
 
 ## Estrutura
 
-- `src/ai/`: clientes dos provedores, tipos e padrões das IAs (`catalog.ts`), fila (`engine.ts`), skills e simulação de falhas
+- `src/ai/`: clientes dos provedores, chaves e modelos (`catalog.ts`), capacidades (`caps.ts`), modos (`slots.ts`), rotação (`engine.ts`), limites de tokens (`limits.ts`), vídeo e voz (`media.ts`), skills e simulação de falhas
 - `src/attach/`: leitura dos arquivos anexados
 - `src/files/`: leitura dos blocos de entrega e montagem de PDF, DOCX, XLSX, imagens e ZIP
 - `src/web/`: extração do código das respostas, montagem do iframe (`frame/` roda dentro dele) e mapeamento
 - `src/state/`: configurações, estado dos provedores, conversas, navegação e responsividade
 - `src/components/`: telas e painéis
 - `src/spec.ts`: tokens e bounding boxes medidos na tela, exibidos por `SpecPanel.tsx`
-- `tests/`: `providers` (servidores HTTP locais), `tier` (Free/Pago e imagens), `web` (preview, mapeamento e cópia), `files` (balão, formatos e pacotes), `state` (fila, migração e conversas), `ollama.integration` (Ollama real) e `android.e2e` (APK no emulador)
+- `tests/`: `providers` (servidores HTTP locais), `tier` (Free/Pago e imagens), `rotation` (rotação na mesma chave, especialidades e tokens), `web` (preview, mapeamento e cópia), `files` (balão, formatos e pacotes), `state` (fila, migração e conversas), `ollama.integration` (Ollama real) e `android.e2e` (APK no emulador)
 
 ## Parâmetros de URL
 

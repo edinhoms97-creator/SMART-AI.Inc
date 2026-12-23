@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { slotOf, type SlotId } from "../ai/slots";
 import { readFile } from "../attach/read";
 import type { AiSystem } from "../state/useAiSystem";
 import type { Attachment, Msg } from "../state/chatStore";
@@ -12,8 +13,9 @@ import { startDictation } from "../utils/speech";
 import { webProject } from "../web/project";
 import { AnswerCard } from "./AnswerCard";
 import { HistoryDrawer } from "./HistoryDrawer";
-import { CheckIcon, ClipIcon, CloseIcon, CopyIcon, GearIcon, ImageIcon, MenuIcon, MicIcon, SearchIcon, SendIcon, StopIcon } from "./icons";
+import { CheckIcon, ChevronDownIcon, ClipIcon, CloseIcon, CopyIcon, GearIcon, ImageIcon, MenuIcon, MicIcon, SearchIcon, SendIcon, StopIcon } from "./icons";
 import { StatusBar } from "./Phone";
+import { SlotPicker } from "./SlotSheet";
 import { Toast, useToast } from "./ui";
 import { PreviewFullscreen } from "./WebCard";
 
@@ -34,6 +36,8 @@ const ROUTE_DOT = { local: "#3dbf6b", cloud: "#3dbf6b", fallback: "#e5a93d", off
 const HEADER_BUTTON = "absolute flex h-[30px] items-center justify-center rounded-full bg-[#5b5b5e] text-white shadow-[inset_0_1px_0_rgba(255,255,255,.18)] transition active:scale-95 hover:bg-[#666669]";
 
 const INPUT_MAX_H = 112;
+
+const PLACEHOLDER: Partial<Record<SlotId, string>> = { image: "Descreva a imagem...", video: "Descreva o vídeo...", code: "O que vamos criar?", vision: "Anexe uma imagem...", audio: "Envie um áudio..." };
 
 function AttachmentNote({ a }: { a: Attachment }) {
   const image = a.media?.find((x) => x.type.startsWith("image/") && x.type !== "image/heic");
@@ -128,7 +132,7 @@ export function ChatScreen({ system, nav, onOpenSettings }: { system: AiSystem; 
     if (busy) return stop();
     if (reading) return show("Aguarde a leitura do anexo");
     stopDictation.current?.();
-    if (!send(text, attachment ?? undefined, draw && system.canDraw)) return;
+    if (!send(text, attachment ?? undefined, draw && canDraw)) return;
     setDraw(false);
     setInput("");
     setAttachment(null);
@@ -183,6 +187,9 @@ export function ChatScreen({ system, nav, onOpenSettings }: { system: AiSystem; 
   const expandedText = nav.sheet?.startsWith("preview:") ? messages.find((m) => `preview:${m.id}` === nav.sheet)?.text : undefined;
   const expanded = useMemo(() => (expandedText ? webProject(expandedText) : null), [expandedText]);
   const { active, route } = system;
+  const { slot } = system.settings;
+  // no modo Imagem o atalho não faz falta
+  const canDraw = slot !== "image" && system.can("image");
   const visible = query ? messages.filter((m) => matches(query, m.text, m.attachment?.name, m.ai, m.model)) : messages;
 
   return (
@@ -243,6 +250,15 @@ export function ChatScreen({ system, nav, onOpenSettings }: { system: AiSystem; 
             <span className="h-[7px] w-[7px] shrink-0 rounded-full transition-colors" style={{ background: ROUTE_DOT[route] }} />
             <span className="truncate">{active?.name ?? "Nenhum"}</span>
           </span>
+          <button
+            type="button"
+            aria-label={`Modo do chat: ${slotOf(slot).name}`}
+            onClick={() => nav.openSheet("slots")}
+            className="ml-auto flex h-[24px] shrink-0 items-center gap-[4px] rounded-full bg-[#5b5b5e] pl-[10px] pr-[7px] text-[12px] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,.18)] transition active:scale-95 hover:bg-[#666669]"
+          >
+            {slotOf(slot).short}
+            <ChevronDownIcon size={11} />
+          </button>
         </div>
       </header>
 
@@ -332,15 +348,16 @@ export function ChatScreen({ system, nav, onOpenSettings }: { system: AiSystem; 
         )}
         <textarea
           ref={inputRef}
+          aria-label="Mensagem"
           rows={1}
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder={listening ? "Ouvindo…" : draw ? "Descreva a imagem..." : system.canDraw ? "Pergunte algo..." : "Pergunte qualquer coisa..."}
+          placeholder={listening ? "Ouvindo…" : (PLACEHOLDER[draw ? "image" : slot] ?? (canDraw ? "Pergunte algo..." : "Pergunte qualquer coisa..."))}
           // Enter quebra a linha; só o botão envia
           enterKeyHint="enter"
           className="no-scrollbar min-w-0 flex-1 resize-none bg-transparent leading-[19px] text-[13px] text-white overflow-x-hidden outline-none placeholder:whitespace-nowrap placeholder:text-[#7d7d82]"
         />
-        {system.canDraw && (
+        {canDraw && (
           <button type="button" aria-label="Gerar imagem" aria-pressed={draw} onClick={() => setDraw((v) => !v)} className={cn("flex h-[28px] w-[26px] shrink-0 items-center justify-center transition hover:text-white active:scale-90", draw ? "text-[#9fdcb6]" : "text-[#a5a5aa]")}>
             <ImageIcon size={17} />
           </button>
@@ -381,6 +398,7 @@ export function ChatScreen({ system, nav, onOpenSettings }: { system: AiSystem; 
       <Toast msg={toast} bottom={74} />
       {expanded && <PreviewFullscreen id={nav.sheet!} project={expanded} onClose={nav.back} />}
 
+      {nav.sheet === "slots" && <SlotPicker system={system} nav={nav} />}
       {nav.sheet === "historico" && (
         <HistoryDrawer store={store} activeId={activeId} conversations={conversations} projects={projects} onClose={nav.back} onFind={setQuery} />
       )}

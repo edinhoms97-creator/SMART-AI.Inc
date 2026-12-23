@@ -42,6 +42,14 @@ describe.skipIf(!url)("Ollama real", { timeout: 180_000 }, () => {
     expect(r.text.length).toBeGreaterThan(3);
   });
 
+  it("modelo que falha passa a vez ao próximo do mesmo servidor", async () => {
+    const r = await ask([{ ...node, id: "outro", model: "nao-existe:1b" }, node]);
+    expect(r.events).toHaveLength(1);
+    expect(r.events[0]).toMatchObject({ from: "nao-existe:1b", to: model });
+    expect(r.ai.model).toBe(model);
+    expect(r.text.length).toBeGreaterThan(3);
+  });
+
   it("dupla passagem gera plano e resposta", async () => {
     const r = await ask([node], { twoPass: true });
     expect(r.plan!.length).toBeGreaterThan(3);

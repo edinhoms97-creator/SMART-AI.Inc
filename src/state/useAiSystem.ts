@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { testAi } from "../ai/catalog";
+import { flattenProviders, missingField, testAi } from "../ai/catalog";
 import { forcedFailure } from "../ai/debug";
 import { tierBlock } from "../ai/tier";
-import { answer, AnswerError, buildQueue, explainEmpty, type Answer, type Progress } from "../ai/engine";
+import { answer, AnswerError, type Answer, type Progress } from "../ai/engine";
+import { buildQueue, explainEmpty, slotPrompt, type SlotId } from "../ai/slots";
 import { DELIVERY_INSTRUCTION } from "../ai/skills";
 import { ollamaMemory } from "../ai/ollama";
-import type { AiConfig, ChatMessage, FailureEvent } from "../ai/types";
+import { ProviderError, type AiConfig, type ChatMessage, type FailureEvent, type Provider } from "../ai/types";
 import { readJson, writeJson } from "../utils/storage";
-import { activeSkill, loadSettings, saveSettings, type Settings } from "./settings";
+import { activeSkill, loadSettings, maxTokensOf, saveSettings, type Settings } from "./settings";
 
 export type Route = "local" | "cloud" | "fallback" | "offline";
 
@@ -16,6 +17,8 @@ export interface AiStatus {
   status: "testing" | "ok" | "error";
   ms: number;
   message: string;
+  /** A falha vale para todos os modelos da chave. */
+  keyWide?: boolean;
 }
 
 export interface Metrics {
@@ -40,7 +43,9 @@ export const errorText = (e: unknown) => (e instanceof Error ? e.message : Strin
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 
 /** O status só vale para a configuração com que foi obtido. */
-const connection = (a: AiConfig) => [a.adapter, a.baseUrl, a.apiKey, a.model, a.maxTokens, a.timeoutS].join("|");
+const connection = (a: AiConfig) => [a.adapter, a.baseUrl, a.apiKey, a.model].join("|");
+
+const queueOf = (s: Settings, slot: SlotId, withImage = false) => buildQueue(flattenProviders(s.providers, maxTokensOf(s)), { freeOnly: s.freeOnly, slot, choice: s.slots[slot], withImage });
 
 export function useAiSystem() {
   const [settings, setSettings] = useState(loadSettings);
@@ -55,14 +60,14 @@ export function useAiSystem() {
   useEffect(() => void writeJson(LOG_KEY, log), [log]);
   useEffect(() => void writeJson(SAMPLES_KEY, samples), [samples]);
   // fila alterada: a próxima mensagem começa pela primeira de novo
-  useEffect(() => setFallbackId(null), [settings.ais, settings.freeOnly]);
+  useEffect(() => setFallbackId(null), [settings.providers, settings.freeOnly, settings.slot, settings.slots]);
 
   const update = useCallback((patch: Partial<Settings> | ((s: Settings) => Partial<Settings>)) => {
     setSettings((s) => ({ ...s, ...(typeof patch === "function" ? patch(s) : patch) }));
   }, []);
 
-  const queue = useMemo(() => buildQueue(settings.ais, { freeOnly: settings.freeOnly }), [settings.ais, settings.freeOnly]);
-  const canDraw = useMemo(() => buildQueue(settings.ais, { freeOnly: settings.freeOnly, image: true }).length > 0, [settings.ais, settings.freeOnly]);
+  /** Fila do slot selecionado no chat. */
+  const queue = useMemo(() => queueOf(settings, settings.slot), [settings]);
   const latest = useRef(settings);
   latest.current = settings;
 
@@ -77,7 +82,7 @@ export function useAiSystem() {
       setStatus(ai, { status: "testing", ms: 0, message: "" });
       const result: AiStatus = await testAi(ai).then(
         ({ ms, note }) => ({ status: "ok", ms, message: note ?? "" }),
-        (e) => ({ status: "error", ms: 0, message: errorText(e) })
+        (e) => ({ status: "error", ms: 0, message: errorText(e), keyWide: e instanceof ProviderError && (e.scope === "key" || e.kind === "rede") })
       );
       setStatus(ai, result);
       readMemory(ai);
@@ -86,21 +91,40 @@ export function useAiSystem() {
     [readMemory, setStatus]
   );
 
+  /** Testa os modelos ligados de uma chave, um por vez; se o problema for da chave, para no primeiro. */
+  const testKey = useCallback(
+    async (p: Provider) => {
+      const { freeOnly } = latest.current;
+      for (const ai of flattenProviders([{ ...p, enabled: true }], maxTokensOf(latest.current))) {
+        if (!ai.enabled || missingField(ai) || tierBlock(ai, freeOnly)) continue;
+        const { keyWide } = await test(ai);
+        if (keyWide) return;
+      }
+    },
+    [test]
+  );
+
+  const queueFor = (slot: SlotId) => queueOf(settings, slot);
+  const can = useCallback((slot: SlotId) => queueOf(latest.current, slot).length > 0, []);
+
   const statusOf = (ai: AiConfig): AiStatus | null => (statuses[ai.id]?.of === connection(ai) ? statuses[ai.id] : null);
 
-  /** Gera uma resposta real pela fila atual, registrando falhas e medições. */
+  /** Gera uma resposta real pela fila do slot, registrando falhas e medições. */
   const ask = useCallback(
-    async (messages: ChatMessage[], signal: AbortSignal, onProgress: (p: Progress) => void, { image = false, continuing = false } = {}): Promise<Answer> => {
+    async (messages: ChatMessage[], signal: AbortSignal, onProgress: (p: Progress) => void, { slot = "chat", continuing = false }: { slot?: SlotId; continuing?: boolean } = {}): Promise<Answer> => {
       const s = latest.current;
-      const options = { freeOnly: s.freeOnly, image };
-      const q = buildQueue(s.ais, options);
-      if (!q.length) throw new AnswerError(explainEmpty(s.ais, options), [], false);
+      const withImage = messages.some((m) => m.media?.some((x) => x.type.startsWith("image/")));
+      const q = queueOf(s, slot, withImage);
+      // vídeo sem modelo de vídeo vira roteiro; no áudio, a pergunta por texto é respondida por um modelo de conversa
+      const textQueue = slot === "video" || slot === "audio" ? queueOf(s, "chat") : [];
+      if (!q.length && !textQueue.length) throw new AnswerError(explainEmpty(flattenProviders(s.providers, null), { freeOnly: s.freeOnly, slot, choice: s.slots[slot] }), [], false);
       const result = await answer({
+        slot,
         queue: q,
+        textQueue,
         autoFallback: s.autoFallback,
         twoPass: s.twoPass && !continuing,
-        image,
-        system: [activeSkill(s).prompt, DELIVERY_INSTRUCTION].filter(Boolean).join("\n\n"),
+        system: [activeSkill(s).prompt, slotPrompt(slot), slot !== "audio" && DELIVERY_INSTRUCTION].filter(Boolean).join("\n\n"),
         messages,
         signal,
         forced: forcedFailure(),
@@ -113,7 +137,7 @@ export function useAiSystem() {
       const { firstTokenMs, tokensPerSecond } = result;
       setStatus(result.ai, { status: "ok", ms: Math.round(firstTokenMs ?? result.totalMs), message: "" });
       if (firstTokenMs !== undefined) {
-        setFallbackId(result.ai.id === q[0].id ? null : result.ai.id);
+        if (slot === s.slot) setFallbackId(!q.length || result.ai.id === q[0].id ? null : result.ai.id);
         setSamples((x) => [{ latencyMs: firstTokenMs, tokensPerSecond }, ...x].slice(0, SAMPLES_MAX));
       }
       readMemory(result.ai);
@@ -134,7 +158,7 @@ export function useAiSystem() {
 
   const clearLog = useCallback(() => setLog([]), []);
 
-  return { settings, update, queue, canDraw, active, route, test, statusOf, metrics, log, clearLog, ask };
+  return { settings, update, queue, queueFor, can, active, route, test, testKey, statusOf, metrics, log, clearLog, ask };
 }
 
 export type AiSystem = ReturnType<typeof useAiSystem>;

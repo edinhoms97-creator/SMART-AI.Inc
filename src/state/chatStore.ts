@@ -1,11 +1,10 @@
 import { insideFence } from "../web/project";
-import { AnswerError, type Phase } from "../ai/engine";
-import { wantsImage } from "../ai/images";
+import { AnswerError, TRANSCRIBE_REQUEST, type Phase } from "../ai/engine";
+import { slotFor, type SlotId } from "../ai/slots";
 import type { ChatMessage, FailureEvent } from "../ai/types";
 import { toBase64 } from "../utils/base64";
 import { deleteImage, readImage, saveImage } from "../utils/imageStore";
 import { readJson, removeKey, writeJson } from "../utils/storage";
-import { activeSkill } from "./settings";
 import { errorText, type AiSystem } from "./useAiSystem";
 
 /** Imagem, áudio ou vídeo do anexo, guardado em imageStore. */
@@ -39,15 +38,19 @@ export interface Msg {
   ai?: string;
   model?: string;
   events?: FailureEvent[];
-  skill?: string;
   ms?: number;
-  /** Cortada neste teto de tokens. */
+  /** Cortada neste teto de tokens; 0 = no máximo do próprio modelo. */
   truncatedAt?: number;
   fallbackDisabled?: boolean;
-  /** Pedido de imagem: usa só as IAs que geram imagem. */
-  image?: boolean;
+  /** Especialidade que atendeu; ausente em conversas de versões antigas. */
+  slot?: SlotId;
   /** Ids das imagens geradas, guardadas em imageStore. */
   images?: string[];
+  /** Ids do vídeo e da voz, no mesmo lugar. */
+  video?: string;
+  audio?: string;
+  /** Como a resposta foi feita, quando foge do esperado. */
+  note?: string;
   /** Por que a continuação desta resposta falhou. */
   continueError?: string;
   saved?: boolean;
@@ -108,14 +111,14 @@ export function joinContinuation(text: string, more: string) {
   return text + next;
 }
 
-const dropImages = (msgs: Msg[]) => msgs.forEach((m) => [...(m.images ?? []), ...(m.attachment?.media ?? []).map((x) => x.key)].forEach((id) => void deleteImage(id)));
+const dropMedia = (msgs: Msg[]) => msgs.forEach((m) => [...(m.images ?? []), ...(m.video ? [m.video] : []), ...(m.audio ? [m.audio] : []), ...(m.attachment?.media ?? []).map((x) => x.key)].forEach((id) => void deleteImage(id)));
 
 function attachmentText({ name, content, kind, note }: Attachment) {
   const head = `Arquivo anexado "${name}"${kind ? ` (${[kind, note].filter(Boolean).join("; ")})` : ""}`;
   return content ? `${head}:\n\`\`\`\n${content}\n\`\`\`` : `${head}.`;
 }
 
-const toContent = (m: Msg) => (m.images ? `[Imagem gerada] ${m.text}`.trim() : m.attachment ? `${m.text}\n\n${attachmentText(m.attachment)}` : m.text);
+const toContent = (m: Msg) => (m.images ? `[Imagem gerada] ${m.text}`.trim() : m.video ? "[Vídeo gerado]" : m.attachment ? `${m.text}\n\n${attachmentText(m.attachment)}` : m.text);
 
 /** Mensagem com os anexos ainda por ler do armazenamento. */
 type ContextMessage = ChatMessage & { refs?: MediaRef[] };
@@ -148,11 +151,11 @@ export function buildContext(msgs: Msg[], answerId: string): ContextMessage[] {
 }
 
 const readMessages = (key: string): Msg[] =>
-  (readJson<Msg[]>(key) ?? []).map((m) => (m.status === "pending" ? { ...m, status: "error", text: "A geração foi interrompida antes de terminar." } : m));
+  (readJson<(Msg & { image?: boolean })[]>(key) ?? []).map(({ image, ...m }) => (image ? { ...m, slot: "image" as const } : m)).map((m) => (m.status === "pending" ? { ...m, status: "error", text: "A geração foi interrompida antes de terminar." } : m));
 
 /** Conversas e projetos, persistidos no aparelho. Cada conversa tem a sua geração, que continua ao trocar de conversa. */
 export class ChatStore {
-  private readonly system: () => Pick<AiSystem, "ask" | "settings">;
+  private readonly system: () => Pick<AiSystem, "ask" | "settings" | "can">;
   private readonly listeners = new Set<() => void>();
   private readonly chats = new Map<string, Msg[]>();
   private readonly running = new Map<string, AbortController>();
@@ -160,7 +163,7 @@ export class ChatStore {
   private storageFull = false;
   private snapshot: ChatSnapshot;
 
-  constructor(system: () => Pick<AiSystem, "ask" | "settings">) {
+  constructor(system: () => Pick<AiSystem, "ask" | "settings" | "can">) {
     this.system = system;
     this.lib = { activeId: uid(), draftProjectId: null, conversations: [], projects: [], ...readJson<Partial<Library>>(LIBRARY_KEY) };
     const legacy = readMessages(LEGACY_KEY);
@@ -223,9 +226,10 @@ export class ChatStore {
     const ctl = new AbortController();
     this.running.set(id, ctl);
     this.emit();
-    const { settings, ask } = this.system();
-    const skill = activeSkill(settings).name;
-    const image = this.load(id).find((m) => m.id === answerId)?.image ?? false;
+    const { ask } = this.system();
+    const own = this.load(id).find((m) => m.id === answerId)?.slot ?? "chat";
+    // o que falta de um roteiro ou de uma resposta falada é texto
+    const slot = base && (own === "video" || own === "audio") ? "chat" : own;
     const whole = (more: string) => (base ? joinContinuation(base.text, more) : more);
     const context = buildContext(this.load(id), answerId);
     if (base) context.push({ role: "assistant", content: base.text }, { role: "user", content: CONTINUE });
@@ -236,24 +240,32 @@ export class ChatStore {
       const r = await ask(messages, ctl.signal, (p) => {
         partial = p.phase === "planejar" ? "" : p.text;
         this.patch(id, answerId, { phase: p.phase, ai: p.ai.name, text: whole(partial), retryInMs: p.retryInMs, ...(p.after ? { after: p.after } : {}) }, false);
-      }, { image, continuing: !!base });
-      const images = r.images?.map(() => uid());
-      if (images && this.lib.conversations.some((c) => c.id === id)) await Promise.all(images.map((key, i) => saveImage(key, r.images![i])));
+      }, { slot, continuing: !!base });
+      const alive = this.lib.conversations.some((c) => c.id === id);
+      const keep = async (blob: Blob | undefined) => {
+        if (!blob) return undefined;
+        const key = uid();
+        if (alive) await saveImage(key, blob);
+        return key;
+      };
+      const images = r.images && (await Promise.all(r.images.map((blob) => keep(blob) as Promise<string>)));
       result = {
         status: "done",
         text: whole(r.text),
         images,
+        video: await keep(r.video),
+        audio: (await keep(r.audio)) ?? base?.audio,
+        note: r.note ?? base?.note,
         plan: r.plan ?? base?.plan,
         ai: r.ai.name,
         model: r.ai.model,
         events: r.events,
         ms: r.totalMs + (base?.ms ?? 0),
-        truncatedAt: r.truncated ? r.ai.maxTokens : undefined,
-        skill,
+        truncatedAt: r.truncated ? (r.limit ?? 0) : undefined,
       };
     } catch (e) {
       if (base) result = { status: "done", ai: base.ai, text: ctl.signal.aborted ? whole(partial) : base.text, continueError: ctl.signal.aborted ? undefined : errorText(e) };
-      else if (ctl.signal.aborted) result = partial ? { status: "done", text: partial, skill } : { status: "error", text: "Geração interrompida." };
+      else if (ctl.signal.aborted) result = partial ? { status: "done", text: partial } : { status: "error", text: "Geração interrompida." };
       else {
         const a = e instanceof AnswerError ? e : null;
         result = { status: "error", text: errorText(e), events: a?.events, fallbackDisabled: a?.fallbackDisabled };
@@ -265,13 +277,15 @@ export class ChatStore {
 
   readonly send = (raw: string, attachment?: Attachment, draw = false) => {
     const id = this.lib.activeId;
-    const text = raw.trim() || (attachment ? "Analise o arquivo anexado." : "");
+    const { settings, can } = this.system();
+    const slot = draw ? "image" : slotFor(settings.slot, attachment ? "" : raw, (attachment?.media ?? []).map((m) => m.type), can);
+    const text = raw.trim() || (attachment ? (slot === "audio" && attachment.media ? TRANSCRIBE_REQUEST : "Analise o arquivo anexado.") : "");
     if (!text || this.running.has(id)) return false;
     const known = this.lib.conversations.find((c) => c.id === id);
     const conversation: Conversation = { ...(known ?? { id, title: toTitle(text), projectId: this.lib.draftProjectId }), updatedAt: Date.now() };
     this.setLibrary({ conversations: [conversation, ...this.lib.conversations.filter((c) => c.id !== id)] });
     const answerId = uid();
-    this.commit(id, [...this.load(id), { id: uid(), role: "user", text, attachment }, { id: answerId, role: "ai", text: "", status: "pending", image: draw || (!attachment && wantsImage(text)) }]);
+    this.commit(id, [...this.load(id), { id: uid(), role: "user", text, attachment }, { id: answerId, role: "ai", text: "", status: "pending", slot }]);
     void this.run(id, answerId);
     return true;
   };
@@ -279,10 +293,10 @@ export class ChatStore {
   readonly regenerate = (msgId: string, { asText = false } = {}) => {
     const id = this.lib.activeId;
     if (this.running.has(id)) return;
-    dropImages(this.load(id).filter((m) => m.id === msgId));
+    dropMedia(this.load(id).filter((m) => m.id === msgId));
     this.commit(
       id,
-      this.load(id).map((m): Msg => (m.id === msgId ? { id: msgId, role: "ai", text: "", status: "pending", saved: m.saved, image: m.image && !asText } : m))
+      this.load(id).map((m): Msg => (m.id === msgId ? { id: msgId, role: "ai", text: "", status: "pending", saved: m.saved, slot: asText ? "chat" : m.slot } : m))
     );
     void this.run(id, msgId);
   };
@@ -314,7 +328,7 @@ export class ChatStore {
 
   readonly remove = (id: string) => {
     this.running.get(id)?.abort();
-    dropImages(this.load(id));
+    dropMedia(this.load(id));
     const conversations = this.lib.conversations.filter((c) => c.id !== id);
     this.setLibrary({ conversations, ...(id === this.lib.activeId ? { activeId: uid(), draftProjectId: null } : {}) });
     this.chats.delete(id);
@@ -324,7 +338,7 @@ export class ChatStore {
   /** Apaga todas as conversas; os projetos ficam. */
   readonly clear = () => {
     const ids = this.lib.conversations.map((c) => c.id);
-    ids.forEach((id) => dropImages(this.load(id)));
+    ids.forEach((id) => dropMedia(this.load(id)));
     this.stopAll();
     this.setLibrary({ conversations: [], activeId: uid(), draftProjectId: null });
     for (const id of ids) {

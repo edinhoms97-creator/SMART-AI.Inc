@@ -1,116 +1,125 @@
-import { useState, type ReactNode } from "react";
-import { missingField } from "../ai/catalog";
+import { useState } from "react";
+import { flattenProviders, missingField } from "../ai/catalog";
 import { tierBlock, tierOf } from "../ai/tier";
-import type { AiConfig } from "../ai/types";
-import { duplicateAi, moveAi, removeAi, toggleAi, upsertAi } from "../state/settings";
-import type { AiSystem } from "../state/useAiSystem";
+import type { Provider } from "../ai/types";
+import { duplicateProvider, move, patchItem, patchModel, remove } from "../state/settings";
+import type { AiStatus, AiSystem } from "../state/useAiSystem";
 import type { ScreenNav } from "../state/useScreenNav";
 import { cn } from "../utils/cn";
-import { StatusLine } from "./AiSheet";
 import { ArrowDownIcon, ArrowUpIcon, CopyIcon, PencilIcon, PlusIcon, SpinnerIcon, TrashIcon } from "./icons";
-import { Chip, TierBadge, Toggle } from "./ui";
+import { ACTION, Chip, IconAction, TierBadge, Toggle } from "./ui";
 
-const ACTION = "flex h-[26px] items-center justify-center rounded-[8px] border border-white/[0.1] bg-[#232325] text-[#d6d6d9] transition hover:bg-[#2a2a2d] active:scale-95 disabled:opacity-35";
-
-function IconAction({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: ReactNode }) {
-  return (
-    <button type="button" aria-label={label} title={label} onClick={onClick} disabled={disabled} className={cn(ACTION, "w-[26px]")}>
-      {children}
-    </button>
+export function StatusLine({ status }: { status: AiStatus | null }) {
+  if (!status || status.status === "testing") return null;
+  return status.status === "ok" ? (
+    <p role="status" className="text-[10.5px] leading-[14px] text-[#9fdcb6]">
+      OK · {status.ms} ms{status.message && ` · ${status.message}`}
+    </p>
+  ) : (
+    <p role="alert" className="text-[10.5px] leading-[14px] text-[#d99a86] [overflow-wrap:anywhere]">
+      {status.message}
+    </p>
   );
 }
 
-function AiRow({ ai, index, total, system, onEdit }: { ai: AiConfig; index: number; total: number; system: AiSystem; onEdit: () => void }) {
+function KeyRow({ provider: p, index, total, system, onEdit }: { provider: Provider; index: number; total: number; system: AiSystem; onEdit: () => void }) {
   const [confirming, setConfirming] = useState(false);
-  const status = system.statusOf(ai);
-  const missing = missingField(ai);
-  const tier = tierOf(ai);
   const { freeOnly } = system.settings;
-  const blocked = tierBlock(ai, freeOnly);
-  const testing = status?.status === "testing";
-  const change = (fn: (ais: AiConfig[]) => AiConfig[]) => system.update((s) => ({ ais: fn(s.ais) }));
+  const models = flattenProviders([{ ...p, enabled: true }], null).filter((a) => a.enabled);
+  const missing = missingField({ ...p, model: models[0]?.model ?? "" });
+  const usable = missing ? [] : models.filter((a) => !tierBlock(a, freeOnly));
+  const testing = models.some((a) => system.statusOf(a)?.status === "testing");
+  const change = (fn: (l: Provider[]) => Provider[]) => system.update((s) => ({ providers: fn(s.providers) }));
 
-  const [dot, text] = !ai.enabled
+  const [dot, text] = !p.enabled
     ? ["#6b6b70", "Desligada"]
     : missing
       ? ["#d99a86", missing]
-      : blocked
-        ? ["#8a8a8f", blocked]
-      : status?.status === "error"
-        ? ["#d99a86", "Falhou"]
-        : system.active?.id === ai.id
-          ? ["#3dbf6b", "Ativa"]
-          : ["#e5a93d", "Pronta"];
+      : !usable.length
+        ? ["#8a8a8f", tierBlock(models[0], freeOnly)]
+        : usable.every((a) => system.statusOf(a)?.status === "error")
+          ? ["#d99a86", "Falhou"]
+          : system.active?.keyId === p.id
+            ? ["#3dbf6b", "Ativa"]
+            : ["#e5a93d", "Pronta"];
 
   return (
-    <li aria-label={ai.name} className="py-[11px]">
+    <li aria-label={p.name} className="py-[11px]">
       <div className="flex items-center">
-        <span className="mr-[7px] h-[8px] w-[8px] shrink-0 rounded-full transition-colors" style={{ background: dot, boxShadow: ai.enabled ? `0 0 6px ${dot}66` : "none" }} />
+        <span className="mr-[7px] h-[8px] w-[8px] shrink-0 rounded-full transition-colors" style={{ background: dot!, boxShadow: p.enabled ? `0 0 6px ${dot}66` : "none" }} />
         <button type="button" onClick={onEdit} className="min-w-0 flex-1 text-left">
-          <span className="flex items-center gap-[6px]">
-            <span className="truncate text-[14px] font-medium leading-[18px] text-[#f1f1f3]">
-              {index + 1}. {ai.name}
-            </span>
-            <TierBadge tier={tier} />
+          <span className="block truncate text-[14px] font-medium leading-[18px] text-[#f1f1f3]">
+            {index + 1}. {p.name}
           </span>
           <span className="block truncate text-[10.5px] leading-[14px] text-[#86868b]">
-            {text}
-            {ai.image && " • Imagem"}
-            {ai.model && ` • ${ai.model}`}
+            {text} • {models.length} {models.length === 1 ? "modelo" : "modelos"}
           </span>
         </button>
         <div className="ml-2 flex">
-          <Toggle checked={ai.enabled} onChange={(v) => change((l) => toggleAi(l, ai.id, v))} label={`Ligar ${ai.name}`} />
+          <Toggle checked={p.enabled} onChange={(enabled) => change((l) => patchItem(l, p.id, { enabled }))} label={`Ligar ${p.name}`} />
         </div>
       </div>
+      {models.length > 0 && (
+        <ol aria-label={`Modelos de ${p.name}`} className="mt-[7px] space-y-[5px] border-l border-white/[0.12] pl-[9px]">
+          {models.map((a) => {
+            const status = system.statusOf(a);
+            const paid = tierOf(a) === "paid";
+            return (
+              <li key={a.id}>
+                <div className="flex min-h-[18px] items-center gap-[6px]">
+                  <span className={cn("min-w-0 truncate text-[11px] leading-[15px]", !missing && tierBlock(a, freeOnly) ? "text-[#7e7e83]" : "text-[#d2d2d5]")}>{a.model}</span>
+                  <TierBadge tier={paid ? "paid" : "free"} />
+                  {status?.status === "testing" && <SpinnerIcon size={10} className="shrink-0" />}
+                </div>
+                {paid && !freeOnly && (
+                  <div className="mt-[4px] flex items-center gap-[6px]">
+                    <span className="min-w-0 flex-1 text-[10.5px] leading-[14px] text-[#7e7e83]">{a.allowPaid ? "Pode gerar cobrança na sua conta" : "Não será chamado sem permissão"}</span>
+                    <Chip active={a.allowPaid} onClick={() => change((l) => patchModel(l, a.id, { allowPaid: !a.allowPaid }))}>
+                      {a.allowPaid ? "Pago permitido" : "Permitir Pagos"}
+                    </Chip>
+                  </div>
+                )}
+                <StatusLine status={status} />
+              </li>
+            );
+          })}
+        </ol>
+      )}
       <div className="mt-[8px] flex gap-[3px]">
-        <button type="button" aria-label={`Testar conexão: ${ai.name}`} onClick={() => void system.test(ai)} disabled={!!missing || !!blocked || testing} className={cn(ACTION, "min-w-0 flex-1 gap-[4px] whitespace-nowrap text-[11px]")}>
+        <button type="button" aria-label={`Testar conexão: ${p.name}`} onClick={() => void system.testKey(p)} disabled={!usable.length || testing} className={cn(ACTION, "min-w-0 flex-1 gap-[4px] whitespace-nowrap text-[11px]")}>
           {testing && <SpinnerIcon size={11} />}
           {testing ? "Testando…" : "Testar conexão"}
         </button>
-        <IconAction label={`Subir ${ai.name}`} disabled={!index} onClick={() => change((l) => moveAi(l, ai.id, -1))}>
+        <IconAction label={`Subir ${p.name}`} disabled={!index} onClick={() => change((l) => move(l, index, -1))}>
           <ArrowUpIcon size={13} />
         </IconAction>
-        <IconAction label={`Descer ${ai.name}`} disabled={index === total - 1} onClick={() => change((l) => moveAi(l, ai.id, 1))}>
+        <IconAction label={`Descer ${p.name}`} disabled={index === total - 1} onClick={() => change((l) => move(l, index, 1))}>
           <ArrowDownIcon size={13} />
         </IconAction>
-        <IconAction label={`Editar ${ai.name}`} onClick={onEdit}>
+        <IconAction label={`Editar ${p.name}`} onClick={onEdit}>
           <PencilIcon size={13} />
         </IconAction>
-        <IconAction label={`Duplicar ${ai.name}`} onClick={() => change((l) => duplicateAi(l, ai.id))}>
+        <IconAction label={`Duplicar ${p.name}`} onClick={() => change((l) => duplicateProvider(l, p.id))}>
           <CopyIcon size={13} />
         </IconAction>
-        <IconAction label={`Excluir ${ai.name}`} onClick={() => setConfirming((v) => !v)}>
+        <IconAction label={`Excluir ${p.name}`} onClick={() => setConfirming((v) => !v)}>
           <TrashIcon size={13} />
         </IconAction>
       </div>
-      {tier === "paid" && !freeOnly && (
-        <div className="mt-[8px] flex items-center gap-[6px]">
-          <span className="min-w-0 flex-1 text-[10.5px] leading-[14px] text-[#7e7e83]">{ai.allowPaid ? "Pode gerar cobrança na sua conta" : "Não será chamada sem permissão"}</span>
-          <Chip active={ai.allowPaid} onClick={() => change((l) => upsertAi(l, { ...ai, allowPaid: !ai.allowPaid }))}>
-            {ai.allowPaid ? "Pago permitido" : "Permitir Pagos"}
-          </Chip>
-        </div>
-      )}
       {confirming && (
         <div className="mt-[8px] flex items-center gap-[6px]">
-          <span className="min-w-0 flex-1 text-[11px] text-[#d99a86]">Excluir esta IA?</span>
+          <span className="min-w-0 flex-1 text-[11px] text-[#d99a86]">Excluir a chave e os modelos dela?</span>
           <Chip onClick={() => setConfirming(false)}>Cancelar</Chip>
-          <Chip onClick={() => change((l) => removeAi(l, ai.id))}>Excluir</Chip>
-        </div>
-      )}
-      {status && !testing && (
-        <div className="mt-[7px]">
-          <StatusLine status={status} />
+          <Chip onClick={() => change((l) => remove(l, p.id))}>Excluir</Chip>
         </div>
       )}
     </li>
   );
 }
 
-/** Fila de IAs: ordem de resposta e de fallback, definida pelo usuário. */
+/** Fila de chaves e, dentro de cada uma, de modelos: a ordem é do usuário. */
 export function AiQueue({ system, nav }: { system: AiSystem; nav: ScreenNav }) {
-  const { ais } = system.settings;
+  const { providers } = system.settings;
   return (
     <>
       <div className="mt-[10px] flex items-center justify-between gap-3 border-b border-white/[0.08] pb-[11px]">
@@ -120,10 +129,10 @@ export function AiQueue({ system, nav }: { system: AiSystem; nav: ScreenNav }) {
         </div>
         <Toggle checked={system.settings.freeOnly} onChange={(freeOnly) => system.update({ freeOnly })} label="Apenas modelos Free" />
       </div>
-      {ais.length > 0 && (
+      {providers.length > 0 && (
         <ul aria-label="Fila de IAs" className="mt-[2px] divide-y divide-white/[0.08]">
-          {ais.map((ai, i) => (
-            <AiRow key={ai.id} ai={ai} index={i} total={ais.length} system={system} onEdit={() => nav.openSheet(`ia:${ai.id}`)} />
+          {providers.map((p, i) => (
+            <KeyRow key={p.id} provider={p} index={i} total={providers.length} system={system} onEdit={() => nav.openSheet(`ia:${p.id}`)} />
           ))}
         </ul>
       )}

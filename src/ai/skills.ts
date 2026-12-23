@@ -43,4 +43,5 @@ export const DELIVERY_INSTRUCTION = `Como entregar no app Neura AI:
 - Conteúdo por formato: .pdf e .docx em Markdown; .xlsx em CSV, com uma linha === Nome === antes de cada aba e fórmulas em inglês; .png, .jpg e .webp como um SVG completo com viewBox; os demais formatos de texto, normalmente.
 - Para .zip, faça um bloco por arquivo com o caminho e o pacote: \`\`\`css arquivo=css/style.css zip=site.zip
 - Se o conteúdo tiver \`\`\`, abra e feche o bloco com quatro crases.
-- O app não cria .pptx, áudio, vídeo nem programas: ofereça outro formato.`;
+- Imagem, vídeo e áudio são gerados nos modos Image Creator, Video Creator e Áudio / Voz, no topo do chat: indique o modo em vez de prometer o arquivo.
+- O app não cria .pptx nem programas: ofereça outro formato.`;

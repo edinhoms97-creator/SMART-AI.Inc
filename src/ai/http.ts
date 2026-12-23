@@ -9,6 +9,8 @@ interface Req {
   headers?: Record<string, string>;
   /** Com corpo = POST em JSON; sem corpo = GET. */
   body?: unknown;
+  /** Envio de arquivo, no lugar do corpo JSON. */
+  form?: FormData;
   signal?: AbortSignal;
   timeoutMs: number;
 }
@@ -53,13 +55,15 @@ function networkError(url: string) {
 interface ErrorBody {
   message?: string;
   details?: { retryDelay?: string }[];
-  metadata?: { raw?: string };
+  metadata?: { raw?: string; limit_source?: string };
 }
 
 /** Extrai a mensagem dos formatos de erro do Gemini, das APIs compatíveis com OpenAI e do Ollama. */
 export function toHttpError(status: number, raw: string, retryAfter?: string | null): ProviderError {
   let detail = raw.trim().slice(0, 300);
   let retryAfterMs = retryAfter && Number(retryAfter) > 0 ? Number(retryAfter) * 1000 : undefined;
+  // cota diária do OpenRouter: é uma só para todos os modelos gratuitos da conta
+  const daily = status === 429 && /free-models-per-day|openrouter_free_tier_daily/.test(raw);
   try {
     const json = JSON.parse(raw);
     const err: ErrorBody | string = (Array.isArray(json) ? json[0] : json)?.error ?? json;
@@ -75,7 +79,7 @@ export function toHttpError(status: number, raw: string, retryAfter?: string | n
     // corpo não é JSON: usa o texto puro
   }
   const kind = status === 402 ? "402" : status === 429 ? "429" : status === 408 ? "timeout" : status >= 500 ? "5xx" : "config";
-  return new ProviderError(kind, `HTTP ${status}${detail ? `: ${detail}` : ""}`, { status, retryAfterMs });
+  return new ProviderError(kind, `HTTP ${status}${detail ? `: ${detail}` : ""}`, { status, retryAfterMs, scope: daily ? "free" : status === 401 ? "key" : undefined });
 }
 
 /**
@@ -103,9 +107,44 @@ async function nativeFetch({ url, headers, body, timeoutMs }: Req): Promise<Resp
 /** Tempo total da resposta nativa, em múltiplos do tempo limite por inatividade. */
 const NATIVE_TOTAL_FACTOR = 4;
 
+const jsonHeaders = (req: Req): Record<string, string> => ({ ...(req.body === undefined ? {} : { "Content-Type": "application/json" }), ...req.headers });
+const payload = (req: Req) => ({ method: req.body === undefined && !req.form ? "GET" : "POST", body: req.form ?? (req.body === undefined ? undefined : JSON.stringify(req.body)) });
+
+/** Baixa um arquivo (áudio, vídeo). O limite de tempo vale para o total. */
+export async function requestBlob(req: Req): Promise<Blob> {
+  const ctl = new AbortController();
+  const cancel = () => ctl.abort();
+  if (req.signal?.aborted) cancel();
+  req.signal?.addEventListener("abort", cancel);
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    ctl.abort();
+  }, req.timeoutMs);
+  try {
+    const res = await fetch(req.url, { ...payload(req), headers: jsonHeaders(req), signal: ctl.signal });
+    if (!res.ok) throw toHttpError(res.status, await res.text(), res.headers.get("retry-after"));
+    return await res.blob();
+  } catch (e) {
+    if (req.signal?.aborted || e instanceof ProviderError) throw e;
+    if (timedOut) throw new ProviderError("timeout", `Timeout: sem resposta em ${req.timeoutMs / 1000}s`);
+    if (!Capacitor.isNativePlatform()) throw networkError(req.url);
+    // sem CORS no servidor: a camada nativa baixa e devolve base64
+    const res = await CapacitorHttp.request({ url: req.url, method: payload(req).method, headers: jsonHeaders(req), data: req.body, responseType: "blob", connectTimeout: req.timeoutMs, readTimeout: req.timeoutMs }).catch(() => {
+      throw networkError(req.url);
+    });
+    if (res.status >= 400) throw toHttpError(res.status, typeof res.data === "string" ? res.data : JSON.stringify(res.data));
+    const type = Object.entries(res.headers ?? {}).find(([k]) => k.toLowerCase() === "content-type")?.[1] ?? "";
+    return new Blob([Uint8Array.from(atob(String(res.data).replace(/\s/g, "")), (c) => c.charCodeAt(0))], { type });
+  } finally {
+    clearTimeout(timer);
+    req.signal?.removeEventListener("abort", cancel);
+  }
+}
+
 /** Envia a requisição e entrega a resposta linha a linha (SSE e NDJSON). */
 export async function* streamLines(req: Req): AsyncGenerator<string> {
-  const headers = { ...(req.body === undefined ? {} : { "Content-Type": "application/json" }), ...req.headers };
+  const headers = jsonHeaders(req);
   const ctl = new AbortController();
   const cancel = () => ctl.abort();
   if (req.signal?.aborted) cancel();
@@ -128,13 +167,12 @@ export async function* streamLines(req: Req): AsyncGenerator<string> {
     let res: Response;
     try {
       res = await fetch(req.url, {
-        method: req.body === undefined ? "GET" : "POST",
+        ...payload(req),
         headers,
-        body: req.body === undefined ? undefined : JSON.stringify(req.body),
         signal: ctl.signal,
       });
     } catch (e) {
-      if (ctl.signal.aborted || !Capacitor.isNativePlatform()) throw e;
+      if (ctl.signal.aborted || req.form || !Capacitor.isNativePlatform()) throw e;
       // sem streaming nada chega até o fim: o limite por inatividade fica com a camada nativa
       arm(req.timeoutMs * NATIVE_TOTAL_FACTOR);
       res = await Promise.race([nativeFetch({ ...req, headers }), aborted]);

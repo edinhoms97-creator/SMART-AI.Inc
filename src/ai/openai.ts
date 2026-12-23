@@ -1,5 +1,5 @@
 import { createCollector, getJson, LIST_TIMEOUT_MS, streamSse, toHttpError } from "./http";
-import { mediaRefused, type ChatMessage, type ChatRequest, type ChatResult, type Media } from "./types";
+import { mediaRefused, type Capability, type ChatMessage, type ChatRequest, type ChatResult, type Media } from "./types";
 
 export const OPENROUTER_URL = "https://openrouter.ai/api/v1";
 /** Roteador do OpenRouter que escolhe um modelo gratuito disponível. */
@@ -7,10 +7,10 @@ export const OPENROUTER_FREE = "openrouter/free";
 
 /** Atalhos de Base URL; qualquer outra API compatível também funciona. */
 export const OPENAI_PRESETS = [
-  { label: "OpenRouter", baseUrl: OPENROUTER_URL, model: OPENROUTER_FREE },
-  { label: "Groq", baseUrl: "https://api.groq.com/openai/v1", model: "" },
-  { label: "OpenAI", baseUrl: "https://api.openai.com/v1", model: "" },
-  { label: "Arena", baseUrl: "https://api.arena.ai/v1", model: "arena-auto" },
+  { label: "OpenRouter", baseUrl: OPENROUTER_URL, models: [OPENROUTER_FREE] },
+  { label: "Groq", baseUrl: "https://api.groq.com/openai/v1", models: ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "whisper-large-v3-turbo"] },
+  { label: "OpenAI", baseUrl: "https://api.openai.com/v1", models: [] as string[] },
+  { label: "Arena", baseUrl: "https://api.arena.ai/v1", models: ["arena-auto"] },
 ];
 
 export const hostIs = (baseUrl: string, domain: string) => {
@@ -22,6 +22,8 @@ export const hostIs = (baseUrl: string, domain: string) => {
   }
 };
 export const isOpenRouter = (baseUrl: string) => hostIs(baseUrl, "openrouter.ai");
+/** A Arena recusa (422) pedidos sem teto: o automático manda um alto, reduzido se ela não aceitar. */
+const ARENA_CEILING = 65536;
 const isOpenAi = (baseUrl: string) => hostIs(baseUrl, "openai.com");
 
 /** Provedores hospedados exigem chave; servidores locais (LM Studio, vLLM) normalmente não. */
@@ -32,24 +34,31 @@ export function normalizeOpenAiUrl(input: string) {
   return !s || /^https?:\/\//i.test(s) ? s : `https://${s}`;
 }
 
-const auth = (apiKey: string): Record<string, string> => (apiKey ? { Authorization: `Bearer ${apiKey}` } : {});
+export const auth = (apiKey: string): Record<string, string> => (apiKey ? { Authorization: `Bearer ${apiKey}` } : {});
 
 export interface ModelList {
   models: string[];
-  /** Quais geram imagem, quando o provedor informa. */
-  imageModels?: string[];
+  /** Capacidades por modelo, quando o provedor informa. */
+  caps?: Record<string, Capability[]>;
   ms: number;
 }
 
 export async function listOpenAiModels(baseUrl: string, apiKey: string): Promise<ModelList> {
   const start = performance.now();
-  const ids = async (path: string) => {
-    const json = await getJson<{ data?: { id: string }[] }>({ url: `${baseUrl}${path}`, headers: auth(apiKey), timeoutMs: LIST_TIMEOUT_MS });
-    return (json.data ?? []).map((m) => m.id);
-  };
-  // o OpenRouter lista os modelos de imagem em um endereço próprio
-  const [text, imageModels] = await Promise.all([ids("/models"), isOpenRouter(baseUrl) ? ids("/images/models").catch(() => undefined) : undefined]);
-  return { models: [...new Set([...text, ...(imageModels ?? [])])].sort(), imageModels, ms: Math.round(performance.now() - start) };
+  const list = async (path: string) =>
+    (await getJson<{ data?: { id: string; architecture?: { input_modalities?: string[] } }[] }>({ url: `${baseUrl}${path}`, headers: auth(apiKey), timeoutMs: LIST_TIMEOUT_MS })).data ?? [];
+  if (!isOpenRouter(baseUrl)) return { models: (await list("/models")).map((m) => m.id).sort(), ms: Math.round(performance.now() - start) };
+
+  // o OpenRouter informa as entradas de cada modelo e lista mídia em endereços próprios
+  const media = [["/images/models", "image"], ["/videos/models", "video"], ["/audio/speech/models", "audio"], ["/audio/transcriptions/models", "audio"]] as const;
+  const [text, ...others] = await Promise.all([list("/models"), ...media.map(([path]) => list(path).catch(() => []))]);
+  const caps: Record<string, Capability[]> = {};
+  for (const m of text) {
+    const input = m.architecture?.input_modalities;
+    if (input) caps[m.id] = ["chat", "code", ...(input.includes("image") ? (["vision"] as const) : []), ...(input.includes("audio") ? (["audio"] as const) : [])];
+  }
+  others.forEach((l, i) => l.forEach((m) => (caps[m.id] = [media[i][1]])));
+  return { models: [...new Set([...text, ...others.flat()].map((m) => m.id))].sort(), caps, ms: Math.round(performance.now() - start) };
 }
 
 /** Valida a chave sem gerar nada. No OpenRouter a lista de modelos é pública e não serve para isso. */
@@ -74,6 +83,7 @@ interface StreamChunk {
 }
 
 export async function chatOpenAi(baseUrl: string, apiKey: string, req: ChatRequest): Promise<ChatResult> {
+  const maxTokens = req.maxTokens ?? (hostIs(baseUrl, "arena.ai") ? ARENA_CEILING : null);
   const out = createCollector(req.onText);
   let tokens: number | undefined;
   let reason: string | undefined;
@@ -83,8 +93,8 @@ export async function chatOpenAi(baseUrl: string, apiKey: string, req: ChatReque
     body: {
       model: req.model,
       stream: true,
-      // sem teto, o OpenRouter reserva saldo para a saída máxima do modelo (65536) e recusa com 402
-      ...(isOpenAi(baseUrl) ? { max_completion_tokens: req.maxTokens } : { max_tokens: req.maxTokens }),
+      // sem o campo, o servidor usa o máximo do modelo
+      ...(maxTokens === null ? {} : isOpenAi(baseUrl) ? { max_completion_tokens: maxTokens } : { max_tokens: maxTokens }),
       // nem todo servidor compatível aceita este campo
       ...(isOpenRouter(baseUrl) || isOpenAi(baseUrl) ? { stream_options: { include_usage: true } } : {}),
       messages: [...(req.system ? [{ role: "system", content: req.system }] : []), ...req.messages.map((m) => toOpenAi(m, isOpenRouter(baseUrl)))],

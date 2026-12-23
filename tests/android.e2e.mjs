@@ -34,15 +34,27 @@ const DELIVERY = [
 ].join("\n\n");
 const calls = [];
 let received; // conteúdo da última mensagem
+let sent; // corpo da última chamada
+/** 1 s de silêncio. */
+const WAV = Buffer.alloc(44 + 16000);
+WAV.write("RIFF", 0);
+WAV.writeUInt32LE(36 + 16000, 4);
+WAV.write("WAVEfmt ", 8);
+[[16, 16, 4], [1, 20, 2], [1, 22, 2], [8000, 24, 4], [16000, 28, 4], [2, 32, 2], [16, 34, 2], [16000, 40, 4]].forEach(([v, at, n]) => WAV.writeUIntLE(v, at, n));
+WAV.write("data", 36);
 const PORT = 4600;
 const fake = http.createServer((req, res) => {
   let raw = "";
   req.on("data", (c) => (raw += c)).on("end", () => {
     const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" };
     if (req.method === "OPTIONS") return res.writeHead(204, cors).end();
-    const { model, messages } = JSON.parse(raw);
+    const body = JSON.parse(raw);
+    const { model, messages } = body;
     calls.push(model);
+    sent = body;
+    if (model === "Cota") return res.writeHead(429, cors).end(JSON.stringify({ error: { message: "cota do modelo esgotada" } }));
     res.writeHead(200, cors);
+    if (req.url.endsWith("/audio/speech")) return res.end(WAV);
     if (req.url.endsWith("/images/generations")) return res.end(JSON.stringify({ data: [{ b64_json: PNG }] }));
     received = messages.at(-1).content;
     const last = Array.isArray(received) ? received[0].text : received;
@@ -93,8 +105,8 @@ try {
   await page.getByLabel("Base URL").fill(HOST);
   await page.getByText("Buscar modelos disponíveis").click();
   await page.getByText(/modelos? encontrados?/).waitFor();
-  await page.getByLabel("Modelo (ID)").fill(MODEL);
-  await page.getByLabel("max_tokens").fill("64");
+  await page.getByLabel("Adicionar modelo (ID)").fill(MODEL);
+  await page.getByRole("button", { name: "Adicionar modelo", exact: true }).click();
   await page.getByLabel("Timeout (segundos)").fill("180");
   await page.getByRole("button", { name: "Testar conexão" }).click();
   await page.getByRole("dialog").getByText(/^OK · \d+ ms$/).waitFor({ timeout: LONG });
@@ -103,9 +115,19 @@ try {
   await page.getByRole("dialog").getByText("Salvar", { exact: true }).click();
   await page.getByText("Começar", { exact: true }).click();
 
-  await page.getByPlaceholder("Pergunte").fill("What is the capital of France?");
+  // o modelo pequeno pode divagar por minutos: usa o limite manual
+  await page.getByLabel("Configurações", { exact: true }).click();
+  const tokens = page.getByRole("region", { name: "Tokens de saída" });
+  await tokens.getByRole("button", { name: "Manual" }).click();
+  await tokens.getByLabel("Limite por resposta (tokens)").fill("64");
+  await tokens.getByLabel("Limite por resposta (tokens)").blur();
+  await page.waitForTimeout(500);
+  await shot("2-tokens");
+  await page.getByLabel("Voltar ao chat").click();
+
+  await page.getByLabel("Mensagem", { exact: true }).fill("What is the capital of France?");
   await page.getByLabel("Enviar").click();
-  await page.getByText("Respondido por").first().waitFor({ timeout: LONG });
+  await page.getByTestId("respondido").first().waitFor({ timeout: LONG });
   report(`Resposta real no APK: ${JSON.stringify((await page.locator(".md").first().innerText()).slice(0, 160))}`);
   await page.waitForTimeout(800);
   await shot("3-resposta");
@@ -130,7 +152,7 @@ try {
   await page.waitForTimeout(500);
   await shot("5-conversas");
   await page.getByRole("dialog").getByText("Nova conversa", { exact: true }).click();
-  await page.getByText("Respondido por").first().waitFor({ state: "detached" });
+  await page.getByTestId("respondido").first().waitFor({ state: "detached" });
   report("Menu lateral lista a conversa e abre uma nova");
 
   // cascata real: porta fechada, modelo inexistente (HTTP 404) e por fim a API compatível
@@ -138,12 +160,12 @@ try {
     ([host, model]) => {
       const key = "assistente-ia/settings";
       const s = JSON.parse(localStorage.getItem(key));
-      const local = s.ais.find((a) => a.adapter === "ollama");
-      const compat = { ...local, adapter: "openai", baseUrl: `${host}/v1`, apiKey: "" };
-      s.ais = [
-        { ...local, id: "1", name: "Fora do ar", baseUrl: "http://10.0.2.2:9" },
-        { ...compat, id: "2", name: "Sem modelo", model: "nao-existe" },
-        { ...compat, id: "3", name: "Terceira", model },
+      const local = s.providers.find((p) => p.adapter === "ollama");
+      const one = (id, name, model, p) => ({ ...local, id, name, enabled: true, models: [{ ...local.models[0], id: `m${id}`, model }], ...p });
+      s.providers = [
+        one("1", "Fora do ar", model, { baseUrl: "http://10.0.2.2:9" }),
+        one("2", "Sem modelo", "nao-existe", { adapter: "openai", baseUrl: `${host}/v1`, billing: "free" }),
+        one("3", "Terceira", model, { adapter: "openai", baseUrl: `${host}/v1`, billing: "free" }),
       ];
       localStorage.setItem(key, JSON.stringify(s));
     },
@@ -152,9 +174,9 @@ try {
   await page.reload();
   await page.getByLabel("Conversas", { exact: true }).click();
   await page.getByRole("dialog").getByText("What is the capital of France?").click();
-  await page.getByText("Respondido por").first().waitFor();
+  await page.getByTestId("respondido").first().waitFor();
   report("Configuração e conversa persistiram após recarregar");
-  await page.getByPlaceholder("Pergunte").fill("Say hello");
+  await page.getByLabel("Mensagem", { exact: true }).fill("Say hello");
   await page.getByLabel("Enviar").click();
   await page.getByText("Fallback · Terceira").waitFor({ timeout: LONG });
   report(`Cascata real: ${JSON.stringify(await page.getByLabel("Tentativas").innerText())} e a Terceira respondeu`);
@@ -165,8 +187,11 @@ try {
   await page.evaluate((baseUrl) => {
     const key = "assistente-ia/settings";
     const s = JSON.parse(localStorage.getItem(key));
-    const ai = (name, p) => ({ ...s.ais[2], id: name, name, model: name, adapter: "openai", baseUrl, enabled: true, allowPaid: false, image: false, timeoutS: 45, ...p });
-    s.ais = [ai("Paga", { billing: "paid", allowPaid: true }), ai("Gratis", { billing: "free" }), ai("Pintora", { billing: "free", image: true })];
+    const model = (id, caps, p) => ({ id, model: id, enabled: true, allowPaid: false, caps, ...p });
+    const one = (name, billing, models) => ({ id: name, name, adapter: "openai", baseUrl, apiKey: "k", timeoutS: 45, enabled: true, billing, models });
+    const text = ["chat", "code", "vision"];
+    s.providers = [one("Paga", "paid", [model("Cara", text, { allowPaid: true })]), one("Gratuita", "free", [model("Cota", text), model("Gratis", text), model("tts-1", ["audio"])]), one("Pintora", "free", [model("Quadro", ["image"])])];
+    s.tokens = "auto";
     s.freeOnly = false;
     localStorage.setItem(key, JSON.stringify(s));
   }, `http://10.0.2.2:${PORT}/v1`);
@@ -180,14 +205,14 @@ try {
   await page.getByRole("dialog").getByText("Nova conversa", { exact: true }).click();
   await page.getByRole("dialog").waitFor({ state: "detached" });
   const ask = async (text) => {
-    const before = await page.getByText("Respondido por").count();
+    const before = await page.getByTestId("respondido").count();
     // de uma vez, como ao colar: fill() digita linha a linha e leva minutos com 50 mil caracteres
-    await page.getByPlaceholder("Pergunte").evaluate((el, value) => {
+    await page.getByLabel("Mensagem", { exact: true }).evaluate((el, value) => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(el, value);
       el.dispatchEvent(new Event("input", { bubbles: true }));
     }, text);
     await page.getByLabel("Enviar").click();
-    await page.getByText("Respondido por").nth(before).waitFor();
+    await page.getByTestId("respondido").nth(before).waitFor();
   };
 
   /** Avisos somem em até 2 s: a espera começa antes da ação, senão um emulador lento os perde. */
@@ -203,24 +228,27 @@ try {
 
   const long = Array.from({ length: 2000 }, (_, i) => `linha ${i}: ação completa`).join("\n");
   await ask(long);
-  assert.deepEqual(calls, ["Gratis"], "com Free Only, a IA paga não pode ser chamada");
-  report("Free Only: a IA Paga, 1ª da fila e permitida, não recebeu nenhuma chamada");
+  assert.deepEqual(calls, ["Cota", "Gratis"], "429 no 1º modelo leva ao 2º da mesma chave, sem chamar a paga");
+  assert(!("max_tokens" in sent), "no automático, nenhum teto é enviado");
+  const footer = await page.getByTestId("respondido").last().innerText();
+  assert.match(footer, /^Chat · Gratuita · Gratis · \d+\.\d\ss$/);
+  report(`Rotação na mesma chave: 429 em "Cota", respondido por "${footer}"; a chave Paga, 1ª da fila, não foi chamada; sem max_tokens no automático`);
   await seen("Copiado!", () => page.getByLabel("Copiar mensagem").last().click());
-  await page.getByPlaceholder("Pergunte").click();
+  await page.getByLabel("Mensagem", { exact: true }).click();
   await device.shell("input keyevent 279"); // colar, pela área de transferência do Android
   await page.waitForTimeout(1500);
-  assert.equal(await page.getByPlaceholder("Pergunte").inputValue(), long, "o texto colado difere da mensagem");
+  assert.equal(await page.getByLabel("Mensagem", { exact: true }).inputValue(), long, "o texto colado difere da mensagem");
   report(`Copiar mensagem: ${long.length} caracteres e ${long.split("\n").length} linhas, coladas idênticas pela área de transferência do Android`);
-  await page.getByPlaceholder("Pergunte").fill("");
+  await page.getByLabel("Mensagem", { exact: true }).fill("");
 
-  const field = page.getByPlaceholder("Pergunte");
+  const field = page.getByLabel("Mensagem", { exact: true });
   await field.click();
   await device.shell("input text linha1");
   await device.shell("input keyevent 66"); // Enter do teclado do Android
   await device.shell("input text linha2");
   await page.waitForTimeout(1000);
   assert.equal(await field.inputValue(), "linha1\nlinha2", "Enter deve só quebrar a linha");
-  assert.equal(calls.length, 1, "Enter não pode enviar");
+  assert.equal(calls.length, 2, "Enter não pode enviar");
   await field.fill("");
   report("Enter do teclado quebra a linha e não envia");
 
@@ -261,9 +289,19 @@ try {
   report("Anexos: PDF, PDF digitalizado (como imagem), Word, Excel e ZIP lidos no aparelho e enviados à IA");
   await shot("9-anexos");
 
+  const mode = async (name) => {
+    await page.getByRole("button", { name: /^Modo do chat/ }).click();
+    await page.getByRole("dialog").getByRole("button", { name: new RegExp(`^${name}`) }).click();
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+  };
+  await mode("Code");
   await ask("crie uma tela");
+  assert.match(await page.getByTestId("respondido").last().innerText(), /^Code · Gratuita · Gratis/);
   const card = page.getByLabel("Preview da interface");
   const frame = card.frameLocator("iframe");
+  await page.waitForTimeout(800); // rolagem até a resposta
+  // longe da barra de mensagem, que cobre o fim da tela
+  await card.locator("iframe").evaluate((el) => el.scrollIntoView({ block: "center" }));
   await frame.getByText("Cliques: 0").click();
   await frame.getByText("Cliques: 1").waitFor();
   const isolation = await frame.locator("body").evaluate(() => {
@@ -287,13 +325,25 @@ try {
   await seen("Copiado!", () => card.getByText("Copiar Pacote p/ Arena").click());
   report("Preview React isolado (sem acesso às chaves nem à ponte nativa), mapeamento e pacote p/ Arena funcionam no WebView");
 
+  await mode("Chatbot");
   await ask("Gere uma imagem de um gato");
+  assert.match(await page.getByTestId("respondido").last().innerText(), /^Imagem · Pintora · Quadro/);
   await page.getByAltText("Imagem gerada pela IA").waitFor();
   await seen("Imagem salva na galeria", () => page.getByText("Salvar imagem").click());
   const saved = (await device.shell("content query --uri content://media/external/images/media --projection relative_path:_display_name:_size:is_pending")).toString();
   assert.match(saved, /relative_path=Pictures\/Neura AI\/, _display_name=neura-ai-[\d-]+\.png, _size=70, is_pending=0/);
   report("Imagem gerada aparece no chat e foi salva em Imagens/Neura AI");
   await shot("12-imagem");
+
+  await mode("Áudio");
+  await ask("bom dia");
+  await page.waitForFunction(() => document.querySelector("audio")?.duration === 1);
+  report("Modo Áudio / Voz: resposta em texto e em voz, tocável no WebView");
+  await mode("Video");
+  await ask("um gato no telhado");
+  await page.getByText(/a resposta é um roteiro/).waitFor();
+  report("Video Creator sem modelo de vídeo: roteiro com aviso");
+  await shot("13-modos");
 } catch (e) {
   await shot("erro").catch(() => undefined);
   const log = execSync(`adb logcat -d -t 400 | grep -v "To native\|methodData" | grep -iE "capacitor|chromium|AndroidRuntime|${PKG}" | tail -25 || true`).toString();

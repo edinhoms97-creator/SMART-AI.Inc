@@ -118,6 +118,17 @@ export function CopyChip({ text, label = "Copiar", disabled }: { text: () => str
   );
 }
 
+/* ---------- Botões de ação das listas ---------- */
+export const ACTION = "flex h-[26px] items-center justify-center rounded-[8px] border border-white/[0.1] bg-[#232325] text-[#d6d6d9] transition hover:bg-[#2a2a2d] active:scale-95 disabled:opacity-35";
+
+export function IconAction({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: ReactNode }) {
+  return (
+    <button type="button" aria-label={label} title={label} onClick={onClick} disabled={disabled} className={cn(ACTION, "w-[26px] shrink-0")}>
+      {children}
+    </button>
+  );
+}
+
 /* ---------- Free / Pago ---------- */
 export function TierBadge({ tier }: { tier: Tier }) {
   return (

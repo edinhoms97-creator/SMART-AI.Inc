@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ScreenId } from "../spec";
 
-/** ia:<id> edita uma IA da fila; ia:nova adiciona; preview:<id> amplia a interface de uma resposta. */
-export type SheetId = `ia:${string}` | `preview:${string}` | "skill" | "historico";
+/** ia:<id> edita uma chave; ia:nova adiciona; slot:<id> configura um slot; slots troca o do chat; preview:<id> amplia a interface de uma resposta. */
+export type SheetId = `ia:${string}` | `slot:${string}` | `preview:${string}` | "slots" | "skill" | "historico";
 
 interface NavState {
   screen: ScreenId;
