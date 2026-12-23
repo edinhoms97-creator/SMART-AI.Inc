@@ -181,7 +181,7 @@ export function ProviderSheet({ provider, system, onClose }: { provider: Provide
           )}
         >
           {test.status === "testing" ? <SpinnerIcon size={13} /> : <CheckCircleIcon size={13} />}
-          {test.status === "testing" ? "Conectando…" : test.status === "ok" ? `Conexão OK · ${test.count} modelos · ${test.ms}ms` : "Testar e buscar modelos"}
+          {test.status === "testing" ? "Conectando…" : test.status === "ok" ? `Conexão OK · ${test.count} ${test.count === 1 ? "modelo" : "modelos"} · ${test.ms}ms` : "Testar e buscar modelos"}
         </button>
         {test.status === "error" && (
           <p role="alert" className="text-[11px] leading-[15px] text-[#d99a86] [overflow-wrap:anywhere]">

@@ -33,12 +33,18 @@ const start = async () => {
 
 try {
   execSync(`adb install -r "${process.argv[2]}"`, { stdio: "inherit" });
-  let page = await start();
+  // o launcher do emulador trava em máquinas lentas e o aviso cobre o app
+  await device.shell("settings put global hide_error_dialogs 1");
+  await device.shell("am force-stop com.google.android.apps.nexuslauncher");
+  const page = await start();
   await page.getByText("Conecte sua IA para começar").waitFor();
   const env = await page.evaluate(() => ({ url: location.href, ua: navigator.userAgent.match(/Chrome\/(\d+)/)?.[1], w: innerWidth, h: innerHeight }));
   report(`App abriu em ${env.url}, WebView ${env.ua}, ${env.w}x${env.h}`);
   await page.waitForTimeout(1500);
   await shot("1-onboarding");
+  const ui = (await device.shell("uiautomator dump /sdcard/ui.xml >/dev/null; cat /sdcard/ui.xml")).toString();
+  assert(ui.includes(PKG), `tela do app não encontrada: ${ui.slice(0, 300)}`);
+  assert(!ui.includes("id/action_bar\""), "a barra de título nativa cobre o app");
 
   await page.getByText("Ollama local").first().click();
   await page.getByLabel("Base URL").fill(HOST);
