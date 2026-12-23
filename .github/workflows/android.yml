@@ -3,6 +3,8 @@ name: Android APK
 on:
   push:
     branches: [main, "arena/**"]
+    # projeto à parte, com o próprio workflow
+    paths-ignore: ["was-a-sender/**", ".github/workflows/was-a-sender.yml"]
   workflow_dispatch:
 
 permissions:

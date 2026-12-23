@@ -1,0 +1,116 @@
+name: Was a Sender APK
+
+on:
+  push:
+    branches: [main, "arena/**"]
+    paths: ["was-a-sender/**", ".github/workflows/was-a-sender.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: was-a-sender-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: was-a-sender
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - run: npm ci
+      - run: npm --prefix worker ci
+      - name: Testes do app e do worker
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee test.log || {
+            echo "::error title=Testes::$(grep -A12 '^not ok\|^ *not ok' test.log | head -40 | cut -c1-250 | sed 's/%/%25/g' | tr '\n' '\r' | sed 's/\r/%0A/g')"; exit 1; }
+      - run: npm run cap:sync
+      - run: python3 scripts/verify-android-package.py
+
+      - name: Compilar APK
+        working-directory: was-a-sender/android
+        env:
+          VERSION_CODE: ${{ github.run_number }}0
+        run: |
+          set -o pipefail
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee gradle.log || {
+            msg=$(grep -E -A6 "What went wrong|error:|FAILED" gradle.log | head -60 | cut -c1-300 | sed 's/%/%25/g' | tr '\n' '\r' | sed 's/\r/%0A/g')
+            echo "::error title=Gradle::$msg"; exit 1; }
+
+      - name: Conferir APK
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/debug/app-debug.apk out/was-a-sender.apk
+          python3 scripts/verify-android-package.py --apk out/was-a-sender.apk
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/apksigner" verify --print-certs out/was-a-sender.apk > cert.txt
+          "$tools/aapt2" dump badging out/was-a-sender.apk > badging.txt
+          got=$(sed -n "s/^uses-permission: name='\([^']*\)'.*/\1/p" badging.txt | sort -u | xargs)
+          want="android.permission.ACCESS_NETWORK_STATE android.permission.INTERNET com.wasasender.mobile.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+          [ "$got" = "$want" ] || { echo "::error title=Permissões::$got"; exit 1; }
+          (cd out && sha256sum was-a-sender.apk > was-a-sender.apk.sha256)
+          echo "::notice title=APK::$(grep -m1 ^package: badging.txt) | $(stat -c %s out/was-a-sender.apk) bytes | sha256 $(cut -c1-64 out/was-a-sender.apk.sha256) | $(grep -m1 SHA-256 cert.txt)"
+
+      - uses: actions/upload-artifact@v4
+        with: { name: was-a-sender, path: was-a-sender/out, if-no-files-found: error }
+
+  # o app instalado, no Android de verdade, falando com o worker por HTTP
+  e2e:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm --prefix worker ci
+      - run: npm install --no-save playwright-core@1
+      - uses: actions/download-artifact@v4
+        with: { name: was-a-sender, path: was-a-sender/out }
+      - name: Habilitar KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          script: cd was-a-sender && node scripts/android.e2e.mjs out/was-a-sender.apk
+
+  release:
+    needs: [build, e2e]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: was-a-sender, path: was-a-sender/out }
+      - name: Publicar APK de teste
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: was-a-sender-teste
+        run: |
+          version=$(node -p "require('./package.json').version")
+          printf 'APK de teste do Was a Sender Mobile %s, gerado do commit %s.\n\nAssinado com a chave de teste do repositório. Desinstale antes a versão was-mobile-v1.0.0, que usava outra chave.\n\nSHA-256: `%s`\n' "$version" "$GITHUB_SHA" "$(cut -c1-64 out/was-a-sender.apk.sha256)" > notes.md
+          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$TAG" out/was-a-sender.apk out/was-a-sender.apk.sha256 --target "$GITHUB_SHA" --prerelease --title "Was a Sender Mobile $version (teste)" --notes-file notes.md
+      - name: Conferir o link público
+        run: |
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/was-a-sender-teste/was-a-sender.apk"
+          curl -fsSL --retry 5 --retry-all-errors -o baixado.apk "$url"
+          cmp baixado.apk out/was-a-sender.apk
+          echo "::notice title=Download::$url OK, sha256 $(sha256sum baixado.apk | cut -c1-64)"

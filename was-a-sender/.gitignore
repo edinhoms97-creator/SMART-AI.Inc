@@ -1,0 +1,26 @@
+# Node / Capacitor
+node_modules/
+
+# Python tooling caches
+__pycache__/
+*.py[cod]
+
+# Local WhatsApp credentials, schedules, and service logs — never commit
+worker/auth_info/
+worker/schedules.json
+worker/*.log
+worker/.env
+
+# Android Studio / Gradle-generated state
+android/.gradle/
+android/local.properties
+android/.idea/
+android/.kotlin/
+android/captures/
+android/**/build/
+
+# Local signing material — never commit private release keys
+android/*.jks
+android/*.keystore
+android/*.p12
+android/keystore.properties

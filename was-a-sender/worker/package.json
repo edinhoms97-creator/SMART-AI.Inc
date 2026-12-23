@@ -1,0 +1,20 @@
+{
+  "name": "was-a-sender-worker",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Worker local de WhatsApp do Was a Sender Mobile",
+  "engines": {
+    "node": ">=20.12.0"
+  },
+  "scripts": {
+    "start": "node index.js",
+    "test": "node --test test-worker.mjs"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "7.3.0",
+    "cors": "2.8.6",
+    "express": "5.3.0",
+    "pino": "9.6.0"
+  }
+}

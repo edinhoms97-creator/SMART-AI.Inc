@@ -1,0 +1,1573 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0B0D0C">
+<meta name="color-scheme" content="dark">
+<title>Was a Sender Mobile</title>
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#0B0D0C; --s1:#141716; --s2:#1A1D1C; --in:#202422; --bd:#2A2F2D;
+  --tx:#F0F2F1; --tx2:#8F9894; --ac:#E6EAE8; --acT:#0D0F0E; --err:#E39A9A;
+  --ok:#C9CFCC; --muted:#69716D; --focus:#BFC5C2;
+  font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  background:var(--bg); color:var(--tx); font-synthesis:none;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html{min-height:100%;background:#050606}
+body{min-height:100dvh;overflow-x:hidden;background:#050606;color:var(--tx);font:14px/1.45 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button{border:0;background:none;cursor:pointer;text-align:inherit}
+button:disabled{opacity:.52;cursor:not-allowed}
+input,select,textarea{outline:none}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+svg.ic{display:block;flex:none;width:var(--icon-size,18px);height:var(--icon-size,18px);fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+[hidden],.hidden{display:none!important}
+#app{position:relative;width:100%;max-width:430px;height:100dvh;min-height:520px;margin:0 auto;display:flex;flex-direction:column;overflow:hidden;background:var(--bg);border:0}
+@media (min-width:520px){body{padding:16px 0}#app{height:min(900px,calc(100dvh - 32px));min-height:520px;border:1px solid var(--bd);border-radius:25px;box-shadow:0 28px 90px rgba(0,0,0,.55)}}
+@media (max-height:560px) and (max-width:519px){#app{min-height:100dvh;height:auto}}
+.topbar{position:relative;z-index:12;flex:none;min-height:58px;padding:calc(6px + env(safe-area-inset-top)) 10px 6px;display:flex;align-items:center;gap:5px;background:var(--bg);border-bottom:1px solid var(--bd)}
+.icon-btn{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;color:var(--tx2);flex:none}
+.icon-btn:active{background:var(--in);color:var(--tx)}
+.brand{min-width:0;flex:1;display:flex;align-items:center;gap:8px;padding-left:2px}
+.brand-mark{width:29px;height:29px;border:1px solid #3A403D;border-radius:9px;background:var(--s2);display:grid;place-items:center;color:var(--ac);flex:none;overflow:hidden}.brand-logo{display:block;width:100%;height:100%;object-fit:cover}
+.brand-title{font-size:14px;font-weight:650;letter-spacing:-.25px;white-space:nowrap}
+.brand-caption{display:block;color:var(--tx2);font-size:10.5px;line-height:1.1;margin-top:2px}
+#main{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#39403D transparent;padding-bottom:4px}
+.page{padding:14px 16px calc(20px + env(safe-area-inset-bottom));min-height:100%}
+.page-head{margin:1px 1px 12px}
+.eyebrow{font-size:10.5px;letter-spacing:1.4px;text-transform:uppercase;color:var(--tx2);margin-bottom:4px}
+h1{font-size:20px;line-height:1.22;letter-spacing:-.45px;font-weight:650}
+.page-head p{font-size:12.5px;color:var(--tx2);margin-top:3px}
+h2{font-size:14px;font-weight:620;line-height:1.3;margin:0 0 9px 1px}
+h3{font-size:15px;font-weight:600}
+p{line-height:1.45}
+.card{margin-top:11px;padding:12px;background:var(--s1);border:1px solid var(--bd);border-radius:15px;scroll-margin-top:58px}
+.card:first-of-type{margin-top:0}
+.card-sub{font-size:12.5px;color:var(--tx2);margin:0 1px 9px}
+.chips{position:sticky;top:0;z-index:5;display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:8px 16px;background:var(--bg)}
+.chips::-webkit-scrollbar,.btn-row::-webkit-scrollbar,.formatbar::-webkit-scrollbar{display:none}
+.chip{height:34px;flex:none;padding:0 11px;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--bd);border-radius:999px;background:var(--s1);color:#C9CFCC;font-size:12.5px;white-space:nowrap}
+.chip.on{background:var(--in);border-color:#707875;color:var(--tx)}
+.badge{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;min-height:19px;border:1px solid #414845;border-radius:999px;background:#303633;color:#D5D9D7;font-size:11px;font-weight:600;white-space:nowrap}
+.badge.soft{background:var(--in);border-color:var(--bd);color:var(--tx2)}
+.badge.alert{background:#2A2222;border-color:#534343;color:#E3BBBB}
+.btn-row{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -12px;padding:0 12px 2px}
+.small-btn{height:29px;padding:0 9px;display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:none;border-radius:7px;border:1px solid var(--bd);background:var(--in);color:#D4D9D6;font-size:11.5px;white-space:nowrap}
+.small-btn:active{background:#2B302E;transform:scale(.98)}
+.meta{font-size:11.5px;color:var(--tx2);margin:8px 2px 6px}
+.table-wrap{max-height:184px;overflow:auto;border:1px solid #252A28;border-radius:9px;scrollbar-width:thin;scrollbar-color:#444B48 transparent}
+.data-row{display:grid;align-items:center;gap:7px;min-height:34px;padding:3px 8px;border-bottom:1px solid #252A28;font-size:12px;cursor:pointer}
+.data-row:last-child{border-bottom:0}
+.data-row.chat{grid-template-columns:19px minmax(104px,1.05fr) minmax(78px,1fr)}
+.data-row.groups{grid-template-columns:19px minmax(76px,1fr) minmax(90px,1.15fr) 53px}
+.data-row.contacts{grid-template-columns:19px minmax(100px,1.05fr) minmax(82px,1fr) 82px}
+.data-row > span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.data-row.head{position:sticky;top:0;z-index:1;min-height:34px;background:var(--in);font-size:10.5px;font-weight:650;letter-spacing:.035em;color:#B7BFBB;cursor:default}
+.data-row.head span{color:#B7BFBB}
+.check{appearance:none;-webkit-appearance:none;width:16px;height:16px;border:1.5px solid #68716D;border-radius:4px;background:transparent;display:grid;place-items:center;cursor:pointer;flex:none}
+.check:checked{background:var(--ac);border-color:var(--ac)}
+.check:checked::after{content:"";width:8px;height:4px;border-left:2px solid var(--acT);border-bottom:2px solid var(--acT);transform:rotate(-45deg) translateY(-1px)}
+.empty{padding:18px 8px;text-align:center;color:var(--tx2);font-size:12.5px;line-height:1.55}
+.tabs{display:flex;gap:3px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--bd)}
+.tab{height:33px;padding:0 12px;flex:none;color:var(--tx2);font-size:12px;border:1px solid transparent;border-bottom:0;border-radius:8px 8px 0 0;white-space:nowrap}
+.tab.on{background:var(--in);border-color:var(--bd);color:var(--tx);font-weight:600}
+.formatbar{display:flex;align-items:center;gap:2px;overflow-x:auto;scrollbar-width:none;padding:5px 0}
+.formatbar button{height:28px;min-width:28px;padding:0 7px;display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:none;border-radius:7px;color:#AFB7B3;font-size:11.5px;white-space:nowrap}
+.formatbar button:active{background:var(--in);color:var(--tx)}
+.formatbar .fmt-icon{font-size:13px;width:28px;padding:0}
+.sep{width:1px;height:17px;background:var(--bd);margin:0 3px;flex:none}
+.field,.input,.select,.textarea{width:100%;min-width:0;border:1px solid var(--bd);border-radius:9px;background:var(--in);color:var(--tx);font-size:13px}
+.input,.select{height:38px;padding:0 10px}
+.textarea{min-height:84px;padding:9px 10px;line-height:1.45;resize:vertical}
+.input::placeholder,.textarea::placeholder{color:#7F8884;opacity:1}
+.input:focus,.select:focus,.textarea:focus{border-color:#8F9894}
+.select{appearance:none;-webkit-appearance:none;padding-right:30px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238F9894' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 9px center;background-size:15px}
+.select option{background:#202422;color:#F0F2F1}
+.label{display:block;margin:0 0 4px 1px;color:var(--tx2);font-size:11.5px}
+.form-grid{display:grid;grid-template-columns:minmax(90px,.85fr) minmax(0,1.35fr);gap:9px}
+.attach-file{height:38px;width:100%;display:flex;align-items:center;gap:7px;overflow:hidden;border:1px solid var(--bd);border-radius:9px;background:var(--in);font-size:12px;color:var(--tx2)}
+.attach-file .file-name{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#D4D9D6}
+.attach-file button{align-self:stretch;width:37px;display:grid;place-items:center;background:#2A2F2D;color:#D4D9D6;flex:none}
+.poll{margin-top:9px;padding:10px;background:var(--s2);border:1px solid var(--bd);border-radius:11px}
+.poll-head{display:flex;align-items:center;gap:6px;margin-bottom:8px;font-size:12.5px;font-weight:600}
+.poll-option{display:flex;align-items:center;gap:7px;margin-top:7px}
+.poll-option input[type=text]{height:29px;min-width:0;flex:1;padding:0 2px;border:0;border-bottom:1px solid transparent;background:transparent;color:var(--tx);font-size:12.5px}
+.poll-option input[type=text]:focus{border-color:var(--bd)}
+.remove-option{width:26px;height:26px;border-radius:6px;display:grid;place-items:center;color:var(--tx2)}
+.delay-list{list-style:none;margin:4px 0 0;padding:0;color:#D4D9D6;font-size:12px}
+.delay-list li{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:5px 1px}
+.number-input{width:49px;height:28px;padding:0 4px;text-align:center;border:1px solid var(--bd);border-radius:7px;background:var(--in);font-size:12px;-moz-appearance:textfield}
+.number-input::-webkit-inner-spin-button,.number-input::-webkit-outer-spin-button{-webkit-appearance:none}
+.mini-note{margin-top:9px;font-size:11px;color:var(--tx2);line-height:1.45}
+#actionbar{flex:none;display:grid;grid-template-columns:1fr 1fr 1.35fr;gap:7px;padding:8px 12px;background:var(--bg);border-top:1px solid var(--bd)}
+.action-btn{min-width:0;min-height:40px;padding:0 8px;display:flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--bd);border-radius:9px;background:var(--in);color:var(--tx);font-size:12px;font-weight:550;white-space:normal;text-align:center;line-height:1.15}
+.action-btn.primary{background:var(--ac);border-color:var(--ac);color:var(--acT);font-weight:650}
+.action-btn.ghost{background:transparent}
+#bottomnav{position:relative;z-index:11;flex:none;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));min-height:calc(61px + env(safe-area-inset-bottom));padding:4px 4px env(safe-area-inset-bottom);border-top:1px solid var(--bd);background:#0E1110}
+.nav-item{min-width:0;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--tx2);font-size:10.5px;line-height:1.1;text-align:center}
+.nav-item.on{color:var(--tx)}
+.nav-item.on::before{content:"";position:absolute;top:-5px;left:50%;width:34px;height:2px;transform:translateX(-50%);border-radius:0 0 4px 4px;background:#C9CFCC}
+.nav-item .ic{--icon-size:20px}
+
+.switch{position:relative;width:44px;height:25px;border:1px solid #454C49;border-radius:999px;background:#303633;color:#D4D9D6;display:flex;align-items:center;justify-content:flex-start;padding:2px;flex:none;transition:background .16s,border-color .16s}
+.switch::before{content:"";position:absolute;left:2px;top:2px;width:19px;height:19px;border-radius:50%;background:#AEB5B1;transition:transform .16s}
+.switch.on{background:#C9CFCC;border-color:#C9CFCC;color:#0D0F0E}
+.switch.on::before{transform:translateX(19px);background:#0D0F0E}
+.switch .ic{position:relative;z-index:1;margin-left:4px;opacity:0}
+.switch.on .ic{opacity:1;margin-left:23px}
+.progress-track{height:8px;margin:14px 0 10px;overflow:hidden;border-radius:999px;background:var(--in)}
+.progress-track span{display:block;width:0;height:100%;border-radius:999px;background:var(--ac);transition:width .18s}
+
+/* contacts / tools / support */
+.searchbox{height:40px;margin-top:10px;padding:0 10px;display:flex;align-items:center;gap:8px;border:1px solid var(--bd);border-radius:9px;background:var(--in);color:var(--tx2)}
+.searchbox input{min-width:0;flex:1;border:0;background:transparent;color:var(--tx);font-size:13.5px}
+.searchbox input::placeholder{color:var(--tx2)}
+.zoom-row{display:flex;align-items:center;gap:7px;margin-top:9px;color:var(--tx2);font-size:12px}
+.zoom-btn{height:26px;min-width:32px;padding:0 7px;border:1px solid var(--bd);border-radius:6px;background:var(--in);font-size:11.5px;text-align:center;color:var(--tx)}
+.zoom-value{min-width:40px;text-align:center;color:var(--tx)}
+.active-count{margin-left:auto;padding:3px 8px;border:1px solid var(--bd);border-radius:7px;background:#2A2F2D;color:#C6CCC9;font-size:11px;white-space:nowrap}
+.tool-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;transform-origin:top left;zoom:var(--zoom,1);width:calc(100% / var(--zoom,1))}
+.tool-grid.single{grid-template-columns:1fr}
+.tool-card{min-width:0;min-height:62px;padding:8px;display:flex;align-items:center;gap:8px;border:1px solid var(--bd);border-radius:10px;background:var(--s2);color:var(--tx)}
+.tool-card:active{background:var(--in);transform:scale(.99)}
+.tool-icon{width:29px;height:29px;display:grid;place-items:center;border-radius:8px;background:#202422;color:#C9CFCC;flex:none}
+.tool-copy{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}
+.tool-copy b{font-size:11.7px;font-weight:580;line-height:1.2}
+.tool-copy small{font-size:10px;color:var(--tx2);line-height:1.25}
+.tool-chip{padding:1px 6px;border-radius:999px;background:#303633;color:#D4D9D6;font-size:9.5px;flex:none}
+.section-title{margin:17px 1px 8px;font-size:13.5px;font-weight:600;color:#DDE1DF}
+.schedule-card,.support-card,.settings-card{padding:12px;border:1px solid var(--bd);border-radius:13px;background:var(--s1);margin-top:9px}
+.schedule-meta{font-size:11.5px;color:var(--tx2);margin-top:3px}
+.inline-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
+.inline-actions .small-btn{height:30px}
+details.accordion{margin-top:8px;border:1px solid var(--bd);border-radius:12px;background:var(--s1);overflow:hidden}
+details.accordion summary{min-height:47px;padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;list-style:none;font-size:13px;font-weight:550}
+details.accordion summary::-webkit-details-marker{display:none}
+details.accordion summary::after{content:"⌄";color:var(--tx2);font-size:18px;transition:transform .18s}
+details.accordion[open] summary::after{transform:rotate(180deg)}
+.accordion-body{padding:0 12px 12px;color:#B7BFBB;font-size:12.5px;line-height:1.55}
+.accordion-body ol{padding-left:19px;margin:3px 0 10px}
+.accordion-body li{margin-top:4px}
+.shortcut-grid{display:flex;flex-wrap:wrap;gap:7px}
+.shortcut{height:34px;padding:0 10px;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--bd);border-radius:9px;background:var(--in);font-size:11.8px;color:#D4D9D6}
+.tips-list{padding-left:18px;color:#B7BFBB;font-size:12.5px}
+.tips-list li{margin-top:5px}
+.support-row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.support-links{min-width:0;flex:1}
+.support-link{width:100%;min-height:33px;padding:4px 0;display:flex;align-items:center;gap:8px;color:#D4D9D6;font-size:12.5px;overflow-wrap:anywhere}
+.qr-box{width:94px;height:94px;padding:5px;border-radius:8px;background:#F0F2F1;flex:none}
+.qr-box svg{width:100%;height:100%;display:block}
+.status-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
+.status-dot{width:8px;height:8px;border-radius:50%;background:#818986;display:inline-block}
+.status-dot.wait{background:#B5BBB8}.status-dot.live{background:#E6EAE8}.status-dot.off{background:#69716D}
+
+/* account connection */
+.account-card{padding:12px;border:1px solid var(--bd);border-radius:13px;background:var(--s1);margin-top:9px}
+.account-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.account-head strong{font-size:13px;font-weight:600;flex:1;min-width:100px}
+.account-code{padding:12px 0 7px;text-align:center;font-variant-numeric:tabular-nums;font-size:31px;font-weight:650;letter-spacing:.14em}
+.steps{padding-left:19px;margin-top:8px;font-size:12px;color:#C5CBC8}
+.steps li{margin-top:5px}
+.notice{margin-top:10px;padding:10px 11px;display:flex;gap:8px;align-items:flex-start;border:1px solid var(--bd);border-radius:10px;background:var(--in);color:var(--tx2);font-size:11.8px;line-height:1.45}
+.notice .ic{margin-top:1px;color:#C9CFCC}
+.job-card{margin:0 0 11px}
+.job-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.job-head h2{margin:0}
+.job-list{max-height:176px;margin-top:9px;overflow:auto;border:1px solid #252A28;border-radius:9px}
+.job-row{display:grid;grid-template-columns:14px minmax(0,1fr);gap:7px;padding:6px 8px;border-bottom:1px solid #252A28;font-size:11.8px;line-height:1.4}
+.job-row:last-child{border-bottom:0}
+.job-row>b{color:var(--tx2);font-weight:600}.job-row small{display:block;color:var(--tx2);font-size:11.5px;overflow-wrap:anywhere}
+.job-row.failed>b,.job-row.failed small,.fault{color:var(--err)}
+.fault{margin-top:9px;font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+.count-big{font-size:26px;font-weight:650;letter-spacing:-.5px;line-height:1.2}
+.count-big small{font-size:13px;font-weight:500;letter-spacing:0;color:var(--tx2)}
+.preview-list{margin:9px 0 0;padding:0;list-style:none;color:var(--tx2);font-size:12px;line-height:1.55}
+.paste-box{min-height:170px;font-size:13px;line-height:1.5;white-space:pre;overflow:auto}
+
+
+/* modal, sheet, drawer, gate */
+.overlay{position:absolute;inset:0;z-index:60;display:none;align-items:center;justify-content:center;padding:14px;background:rgba(0,0,0,.68);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}
+.overlay.open{display:flex}
+.modal-card{width:min(100%,420px);max-height:92%;overflow:auto;padding:18px;border:1px solid var(--bd);border-radius:17px;background:var(--s2);box-shadow:0 20px 55px rgba(0,0,0,.5)}
+.modal-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:10px}
+.modal-head h2{font-size:17px;margin:0}
+.modal-close{width:31px;height:31px;margin:-4px -5px 0 0;display:grid;place-items:center;border-radius:8px;color:var(--tx2);flex:none}
+.modal-close:active{background:var(--in)}
+.modal-copy{font-size:12.5px;color:var(--tx2);line-height:1.5;margin-bottom:12px}
+.modal-actions{display:flex;gap:8px;margin-top:14px}
+.modal-actions .action-btn{flex:1;min-height:40px}
+.form-group{margin-top:10px}
+.form-group:first-child{margin-top:0}
+.error-text{min-height:17px;margin:5px 2px 0;color:var(--err);font-size:11.5px}
+.sheet-overlay{align-items:flex-end;padding:0}
+.sheet-card{width:min(100%,430px);max-height:82%;overflow:auto;padding:18px 16px calc(18px + env(safe-area-inset-bottom));border:1px solid var(--bd);border-bottom:0;border-radius:19px 19px 0 0;background:var(--s2);box-shadow:0 -16px 45px rgba(0,0,0,.45)}
+.grab{width:38px;height:4px;margin:-7px auto 14px;border-radius:4px;background:#414744}
+.drawer-overlay{justify-content:flex-start;padding:0}
+.drawer{width:min(300px,86vw);height:100%;overflow:auto;padding:calc(14px + env(safe-area-inset-top)) 13px calc(14px + env(safe-area-inset-bottom));border-right:1px solid var(--bd);border-radius:0 17px 17px 0;background:var(--s2)}
+.drawer-brand{display:flex;align-items:center;gap:10px;padding:2px 6px 15px;border-bottom:1px solid var(--bd);margin-bottom:8px}
+.drawer-brand .brand-mark{width:36px;height:36px}
+.drawer-brand strong{display:block;font-size:14px}
+.drawer-brand small{font-size:11px;color:var(--tx2)}
+.drawer-link{width:100%;min-height:42px;padding:9px 10px;display:flex;align-items:center;gap:10px;border-radius:9px;color:#D4D9D6;font-size:13px}
+.drawer-link:active{background:var(--in)}
+.drawer-link .ic{color:var(--tx2)}
+.drawer-divider{height:1px;margin:8px 2px;background:var(--bd)}
+.license-gate{position:absolute;inset:0;z-index:100;overflow:auto;display:flex;align-items:center;justify-content:center;padding:calc(20px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom));background:var(--bg)}
+.license-gate[hidden]{display:none}
+.gate-card{width:min(100%,390px);padding:22px 18px;border:1px solid var(--bd);border-radius:17px;background:var(--s1)}
+.gate-brand{display:flex;align-items:center;gap:10px;margin-bottom:22px}
+.gate-brand strong{display:block;font-size:15px;font-weight:650}
+.gate-brand small{display:block;margin-top:2px;color:var(--tx2);font-size:10.5px}
+.gate-card h1{font-size:23px}
+.gate-card .lead{margin:6px 0 15px;color:var(--tx2);font-size:13px}
+.gate-reason{margin:0 0 13px;padding:9px 10px;border:1px solid #514343;border-radius:9px;background:#211C1C;color:#E3BBBB;font-size:12px}
+.gate-key{height:46px;letter-spacing:.06em;font-size:14px}
+.gate-info{margin-top:13px;padding:10px;border:1px solid var(--bd);border-radius:10px;background:var(--in);color:var(--tx2);font-size:11.5px;line-height:1.45}
+.gate-help{margin-top:15px;padding-top:12px;border-top:1px solid var(--bd);color:var(--tx2);font-size:11.5px}
+.gate-help a{color:#D7DCDA;text-decoration:none}
+.gate-submit{width:100%;margin-top:12px}
+.gate-err{min-height:18px;margin:5px 2px;color:var(--err);font-size:11.5px}
+.toast{position:absolute;z-index:140;top:calc(64px + env(safe-area-inset-top));left:50%;max-width:calc(100% - 28px);min-height:37px;padding:8px 12px;display:flex;align-items:center;gap:9px;transform:translate(-50%,-12px);border:1px solid #D6DBD8;border-radius:999px;background:var(--ac);color:var(--acT);box-shadow:0 7px 24px rgba(0,0,0,.45);font-size:12px;font-weight:550;opacity:0;pointer-events:none;transition:opacity .18s,transform .18s}
+.toast.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+.toast span{min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden;overflow-wrap:anywhere}
+.toast button{flex:none;color:var(--acT);font-size:11.5px;font-weight:700;text-decoration:underline}
+.inline-info{padding:10px 11px;border:1px solid var(--bd);border-radius:10px;background:var(--in);color:var(--tx2);font-size:11.5px;line-height:1.45}
+@media(max-width:380px){
+  .page{padding-left:12px;padding-right:12px}
+  .chips{margin-left:-12px;margin-right:-12px;padding-left:12px;padding-right:12px}
+  .form-grid{grid-template-columns:minmax(86px,.8fr) minmax(0,1.2fr);gap:7px}
+  .tool-grid{gap:6px}.tool-card{padding:7px;gap:6px}.tool-copy b{font-size:11px}.tool-copy small{font-size:9.5px}
+  .action-btn{font-size:11px;padding:0 5px}
+  #actionbar{grid-template-columns:1fr 1fr;gap:6px;padding-left:8px;padding-right:8px}
+  #actionbar [data-action="start-campaign"]{grid-column:1/-1}
+  .nav-item{font-size:9.8px}
+  .brand-title{font-size:13px}
+}
+@media(max-width:340px){.data-row.groups{grid-template-columns:17px minmax(65px,1fr) minmax(76px,1.1fr) 45px;gap:5px;padding-left:6px;padding-right:6px}.nav-item .ic{--icon-size:18px}.gate-card{padding:18px 14px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="topbar" id="topbar">
+    <button class="icon-btn" type="button" data-action="drawer-open" aria-label="Abrir menu"><i data-icon="menu"></i></button>
+    <div class="brand" aria-label="Was a Sender Mobile">
+<span class="brand-mark"><img class="brand-logo" src="assets/was-sender-mobile-logo.png" alt="" aria-hidden="true"></span>
+      <div><strong class="brand-title">Was a Sender Mobile</strong><small class="brand-caption">CRM • campanhas • controle</small></div>
+    </div>
+    <button class="icon-btn" type="button" data-action="quick-menu" aria-label="Mais opções"><i data-icon="more"></i></button>
+  </header>
+  <main id="main" tabindex="-1"><div id="screenHost"></div></main>
+  <section id="actionbar" hidden aria-label="Ações da campanha"></section>
+  <nav id="bottomnav" aria-label="Navegação principal">
+    <button class="nav-item" type="button" data-nav="envios"><i data-icon="send"></i><span>Envios</span></button>
+    <button class="nav-item" type="button" data-nav="contatos"><i data-icon="users"></i><span>Contatos</span></button>
+    <button class="nav-item" type="button" data-nav="ferramentas"><i data-icon="wrench"></i><span>Ferramentas</span></button>
+    <button class="nav-item" type="button" data-nav="automacao"><i data-icon="repeat"></i><span>Automação</span></button>
+    <button class="nav-item" type="button" data-nav="ajustes"><i data-icon="settings"></i><span>Ajustes</span></button>
+  </nav>
+
+  <div class="overlay drawer-overlay" id="drawerLayer" aria-hidden="true">
+    <aside class="drawer" role="dialog" aria-modal="true" aria-label="Menu principal">
+      <div class="drawer-brand"><span class="brand-mark"><img class="brand-logo" src="assets/was-sender-mobile-logo.png" alt="" aria-hidden="true"></span><div><strong>Was a Sender Mobile</strong><small>Mobile • controle de campanhas</small></div></div>
+      <button class="drawer-link" data-route="chat"><i data-icon="send"></i>Envio Chat</button>
+      <button class="drawer-link" data-route="groups"><i data-icon="users"></i>Envio Grupos</button>
+      <button class="drawer-link" data-route="contacts"><i data-icon="contact"></i>Contatos</button>
+      <button class="drawer-link" data-route="tools"><i data-icon="wrench"></i>Ferramentas</button>
+      <button class="drawer-link" data-route="automation"><i data-icon="calendar"></i>Agendamentos</button>
+      <button class="drawer-link" data-route="support"><i data-icon="file"></i>Suporte e .wasmsg</button>
+      <div class="drawer-divider"></div>
+      <button class="drawer-link" data-route="accounts"><i data-icon="phone"></i>Contas WhatsApp</button>
+      <button class="drawer-link" data-route="browser"><i data-icon="globe"></i>Navegador Integrado</button>
+      <button class="drawer-link" data-route="settings"><i data-icon="settings"></i>Configurações</button>
+      <button class="drawer-link" data-action="renew-license"><i data-icon="key"></i>Licença</button>
+      <button class="drawer-link" data-route="about"><i data-icon="info"></i>Sobre Was a Sender Mobile</button>
+    </aside>
+  </div>
+  <div class="overlay" id="modalLayer" aria-hidden="true"></div>
+  <div class="overlay sheet-overlay" id="sheetLayer" aria-hidden="true"><section class="sheet-card" id="sheetCard" role="dialog" aria-modal="true"></section></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"><span id="toastText"></span><button id="toastAction" type="button" hidden></button></div>
+
+  <section class="license-gate" id="licenseGate" hidden aria-label="Ativação obrigatória">
+    <div class="gate-card">
+      <div class="gate-brand"><span class="brand-mark"><img class="brand-logo" src="assets/was-sender-mobile-logo.png" alt="" aria-hidden="true"></span><div><strong>Was a Sender Mobile</strong><small>Ativação obrigatória</small></div></div>
+      <p class="eyebrow">Acesso protegido</p>
+      <h1>Ativar licença</h1>
+      <p class="lead">Insira uma chave válida para abrir suas ferramentas e campanhas.</p>
+      <p class="gate-reason" id="gateReason" hidden></p>
+      <form id="licenseForm" novalidate>
+        <label class="label" for="licenseKey">Chave de ativação</label>
+        <input class="input gate-key" id="licenseKey" name="key" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="24" placeholder="WAS1-XXXX-XXXX-XXXX-XXXX" aria-describedby="gateError">
+        <div class="gate-err" id="gateError" role="alert"></div>
+        <button class="action-btn primary gate-submit" id="licenseSubmit" type="submit">Ativar Was a Sender Mobile</button>
+      </form>
+      <div class="gate-info">A validade é conferida ao abrir e acompanhada durante a sessão. Uma chave expirada volta a bloquear o aplicativo.</div>
+      <div class="gate-help">Precisa de ajuda? <a href="https://wa.me/5511977888609" target="_blank" rel="noopener">55 11 97788-8609</a> · smartmacro77@gmail.com</div>
+    </div>
+  </section>
+</div>
+
+<script src="vendor/xlsx.full.min.js"></script>
+<script src="vendor/fflate.umd.js"></script>
+<script type="module">
+/* Was a Sender Mobile — single-file mobile client with bundled, offline spreadsheet support. */
+const APP_NAME = 'Was a Sender Mobile';
+const DAY_MS = 86400000;
+const STATE_KEY = 'was_sender_mobile_state_v1';
+const LICENSE_KEY = 'was_lic';
+const DEFAULT_WORKER_URL = 'http://127.0.0.1:3000';
+const MAX_ROWS_SHOWN = 300;
+const NO_NAME = 'Sem nome';
+const KEY_RE = /^WAS1-[A-Z0-9]{4}(?:-[A-Z0-9]{4}){3}$/;
+const $ = (selector, root=document) => root.querySelector(selector);
+const $$ = (selector, root=document) => [...root.querySelectorAll(selector)];
+const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+const clone = value => JSON.parse(JSON.stringify(value));
+const pad = (value, width=2) => String(value).padStart(width, '0');
+const nowLocalInput = offsetMinutes => {
+  const d = new Date(Date.now() + offsetMinutes * 60000 - new Date().getTimezoneOffset() * 60000);
+  return d.toISOString().slice(0,16);
+};
+const datePt = value => {
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? 'data indisponível' : new Intl.DateTimeFormat('pt-BR').format(d);
+};
+const timePt = value => {
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? '' : new Intl.DateTimeFormat('pt-BR',{hour:'2-digit',minute:'2-digit'}).format(d);
+};
+const maskKey = value => {
+  const key=String(value||'');
+  return key.length>=9?`${key.slice(0,5)}••••-••••-••••-${key.slice(-4)}`:'••••';
+};
+
+const ICONS = {
+  menu:'<path d="M4 6h16M4 12h16M4 18h16"/>', more:'<circle cx="12" cy="5" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="12" cy="19" r="1.2"/>',
+  back:'<path d="m15 18-6-6 6-6"/><path d="M9 12h12"/>', send:'<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
+  users:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+  wrench:'<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+  repeat:'<path d="m17 2 4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>',
+  settings:'<path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/><path d="m19.4 13.5 1.1.9-1.2 2.1-1.4-.4a6.7 6.7 0 0 1-1.5.9l-.2 1.5h-2.5l-.3-1.5a6.7 6.7 0 0 1-1.5-.9l-1.4.4-1.2-2.1 1.1-.9a6.2 6.2 0 0 1 0-1.8l-1.1-.9 1.2-2.1 1.4.4a6.7 6.7 0 0 1 1.5-.9l.3-1.5h2.5l.2 1.5a6.7 6.7 0 0 1 1.5.9l1.4-.4 1.2 2.1-1.1.9a6.2 6.2 0 0 1 0 1.8Z" transform="translate(-1 -1)"/>',
+  message:'<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>', paperclip:'<path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l8.6-8.6a4 4 0 1 1 5.7 5.7l-8.6 8.6a2 2 0 0 1-2.8-2.8l8.5-8.5"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', plus:'<path d="M5 12h14M12 5v14"/>', file:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/>',
+  upload:'<path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/>', download:'<path d="M12 4v12m-5-5 5 5 5-5M4 20h16"/>', trash:'<path d="M3 6h18M8 6V4h8v2m2 0-1 15H7L6 6m4 4v7m4-7v7"/>',
+  copy:'<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>', search:'<circle cx="10.8" cy="10.8" r="7.4"/><path d="m16.5 16.5 4 4"/>',
+  chevron:'<path d="m9 18 6-6-6-6"/>', down:'<path d="m6 9 6 6 6-6"/>', x:'<path d="m18 6-12 12M6 6l12 12"/>', key:'<circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.8-9.8M16 7l3 3m-1-5 2 2"/>',
+  shield:'<path d="M12 3 20 6v6c0 5-8 9-8 9s-8-4-8-9V6z"/><path d="m8 12 2.5 2.5L16 9"/>', calendar:'<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 9h18M8 13h2m4 0h2m-8 4h2"/>',
+  play:'<path d="m7 4 13 8-13 8z"/>', pause:'<path d="M8 5h3v14H8zm6 0h3v14h-3z"/>', phone:'<path d="M5 3h4l2 5-3 2a16 16 0 0 0 6 6l2-3 5 2v4a2 2 0 0 1-2 2C10 21 3 14 3 5a2 2 0 0 1 2-2Z"/>',
+  contact:'<rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="12" cy="9" r="3"/><path d="M7 18a5 5 0 0 1 10 0"/>', globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>', info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/>',
+  chart:'<path d="M4 19V5m0 14h17"/><path d="m7 15 4-4 3 2 6-7"/>', variable:'<path d="M4 7h16M4 12h8M4 17h16"/><path d="m15 10 5 5m0-5-5 5"/>', tag:'<path d="M20 13 11 22 2 13V4h9z"/><circle cx="7" cy="8" r="1"/>', random:'<path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>',
+  folder:'<path d="M3 6a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>', mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>',
+  userPlus:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6m3-3h-6"/>', logIn:'<path d="M10 17l5-5-5-5m5 5H3"/><path d="M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7"/>', layers:'<path d="m12 2 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 17l9 5 9-5"/>', share:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.7 10.7 6.6-4.4m-6.6 7 6.6 4.4"/>', link:'<path d="M10 13a5 5 0 0 0 7.1 0l3-3A5 5 0 0 0 13 2.9l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.1 0l-3 3A5 5 0 0 0 11 21.1l1.7-1.7"/><path d="m9 15 6-6"/>', filter:'<path d="M3 5h18l-7 8v5l-4 2v-7z"/>', globePin:'<circle cx="10" cy="10" r="7"/><path d="M3 10h14M10 3a10 10 0 0 1 0 14M10 3a10 10 0 0 0 0 14M15 19l4 3 4-7a4 4 0 0 0-8 0z"/>',
+  bot:'<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4m-3 5h.01M15 13h.01M8 17h8M2 13h2m16 0h2"/>', spark:'<path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1z"/>',
+  qr:'<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zm5 0h2m-7 5h2m3 0v2m2-5v3"/>',
+  bold:'<path d="M7 4h6a4 4 0 0 1 0 8H7zm0 8h7a4 4 0 0 1 0 8H7z"/>', italic:'<path d="M14 4h6M4 20h6m6-16L8 20"/>', strike:'<path d="M12 4c-5 0-6 5-1 7l4 2c5 2 3 7-2 7-3 0-5-1-6-3m-4-5h18"/>',
+  check:'<path d="m5 12 4 4L19 6"/>', clockArrow:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2m3-11 2 2-2 2"/>',
+};
+function icon(name,size=18){return `<svg class="ic" style="--icon-size:${size}px" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]||ICONS.info}</svg>`}
+function hydrateIcons(root=document){$$('[data-icon]',root).forEach(node=>{const name=node.dataset.icon;node.outerHTML=icon(name,+(node.dataset.size||18))})}
+
+class ConfigService{
+  static read(){
+    const injected=window.WAS_MOBILE_CONFIG||{};
+    const saved=Storage.read('was_mobile_config_v1',{});
+    return {workerBaseUrl:String(saved.workerBaseUrl||injected.workerBaseUrl||DEFAULT_WORKER_URL).trim().replace(/\/$/,''),licenseEndpoint:String(saved.licenseEndpoint||injected.licenseEndpoint||'').trim(),workerToken:String(saved.workerToken??'').trim()};
+  }
+  static save(config){
+    const clean={workerBaseUrl:String(config.workerBaseUrl||'').trim().replace(/\/$/,''),licenseEndpoint:String(config.licenseEndpoint||'').trim(),workerToken:String(config.workerToken||'').trim()};
+    Storage.write('was_mobile_config_v1',clean);
+    return clean;
+  }
+}
+
+class Storage{
+  static read(key,fallback=null){try{const raw=localStorage.getItem(key);return raw?JSON.parse(raw):fallback}catch{return fallback}}
+  static write(key,value){try{localStorage.setItem(key,JSON.stringify(value));return true}catch{return false}}
+  static remove(key){try{localStorage.removeItem(key)}catch{}}
+}
+
+const LEGACY_SAMPLE_MESSAGES=new Set([
+  'Olá, {nome}! Você pediu uma atualização. Posso ajudar?',
+  'Oi, {nome}! Conforme sua solicitação, seguem os detalhes.',
+  '{saudacao}, {nome}! Esta é a informação que você pediu.',
+  'Olá, {nome}. Obrigado pelo contato. Se preferir não receber novas mensagens, responda SAIR.',
+  'Oi, {nome}! Quer receber mais informações sobre o assunto?',
+  'Olá, pessoal! Segue a atualização solicitada pelo grupo.',
+  '{saudacao}! Compartilhando a informação combinada com vocês.',
+  'Olá a todos. Se a mensagem não for relevante, podem ignorá-la.',
+  'Pessoal, segue o material que o grupo solicitou.',
+  'Obrigado pela atenção. Para não receber novas atualizações, avisem a administração.'
+]);
+const makeCampaign=()=>({
+  items:[],selected:[],activeMessage:0,
+  messages:Array.from({length:5},()=>({text:'',poll:{question:'',options:[]}})),
+  attachment:{type:'image',name:'',caption:'',mime:'',dataUrl:''},
+  delays:{min:8,max:15,batch:15,pause:60}
+});
+function defaultState(){return {
+  screen:'chat',lastSend:'chat',zoom:100,toolFilter:'all',toolSearch:'',contactSearch:'',
+  campaigns:{chat:makeCampaign(),groups:makeCampaign()},
+  activeTools:[],scheduled:[],accounts:[],job:null,dataVersion:2,
+  preferences:{backgroundWorker:true,language:'pt-BR'}
+}}
+class AppState{
+  constructor(){this.value=this.hydrate(Storage.read(STATE_KEY,{}))}
+  hydrate(saved){
+    const base=defaultState();
+    try{
+      // antes da versão 2, "sem coluna de consentimento" era gravado como falso: ausência não é recusa
+      const legacy=Number(saved.dataVersion||1)<2;
+      const merged={...base,...saved};
+      merged.campaigns={...base.campaigns,...(saved.campaigns||{})};
+      for(const type of ['chat','groups']){
+        const old=merged.campaigns[type]||{};
+        merged.campaigns[type]={...base.campaigns[type],...old};
+        if(!Array.isArray(merged.campaigns[type].items))merged.campaigns[type].items=[];
+        merged.campaigns[type].items=merged.campaigns[type].items.map(item=>normalizeItem(type,item,legacy));
+        if(!Array.isArray(merged.campaigns[type].selected))merged.campaigns[type].selected=[];
+        if(!Array.isArray(merged.campaigns[type].messages)||merged.campaigns[type].messages.length!==5)merged.campaigns[type].messages=base.campaigns[type].messages;
+        merged.campaigns[type].messages=merged.campaigns[type].messages.map(m=>{
+          let text=String(m?.text??''),question=String(m?.poll?.question??'');
+          let options=Array.isArray(m?.poll?.options)?m.poll.options.slice(0,12).map(o=>({text:String(o?.text??''),checked:!!o?.checked})):[];
+          if(LEGACY_SAMPLE_MESSAGES.has(text.trim()))text='';
+          const seededPoll=question.trim()==='Esta informação foi útil?'&&options.length===2&&options[0].text==='Sim'&&options[1].text==='Ainda tenho dúvidas';
+          if(seededPoll){question='';options=[]}
+          return {text,poll:{question,options}};
+        });
+        merged.campaigns[type].attachment={...base.campaigns[type].attachment,type:old.attachment?.type||'image',caption:String(old.attachment?.caption||'')}; // o arquivo não é gravado: o nome sozinho faria parecer que ele vai junto
+        const delays={...base.campaigns[type].delays,...(old.delays||{})};
+        const delayMin=Math.min(3600,Math.max(8,Number(delays.min)||8)),delayMax=Math.min(3600,Math.max(8,Number(delays.max)||15));
+        merged.campaigns[type].delays={min:Math.min(delayMin,delayMax),max:Math.max(delayMin,delayMax),batch:Math.min(20,Math.max(1,Number(delays.batch)||15)),pause:Math.min(86400,Math.max(60,Number(delays.pause)||60))};
+      }
+      merged.activeTools=Array.isArray(merged.activeTools)?merged.activeTools:base.activeTools;
+      if(merged.activeTools.length===3&&['a1','a3','l5'].every(id=>merged.activeTools.includes(id)))merged.activeTools=[];
+      merged.scheduled=Array.isArray(merged.scheduled)?merged.scheduled:[];
+      merged.accounts=Array.isArray(merged.accounts)?merged.accounts.slice(0,1).map(a=>({...a,code:''})):[];
+      merged.job=merged.job?.id?merged.job:null;
+      merged.dataVersion=2;
+      return merged;
+    }catch{return base}
+  }
+  save(){
+    const snapshot=clone(this.value);
+    for(const type of ['chat','groups'])snapshot.campaigns[type].attachment.dataUrl='';
+    snapshot.scheduled=snapshot.scheduled.map(item=>{if(item.campaign?.attachment)item.campaign.attachment.dataUrl='';return item});
+    snapshot.accounts=snapshot.accounts.map(a=>({...a,code:''}));
+    Storage.write(STATE_KEY,snapshot);
+  }
+  setScreen(screen){this.value.screen=screen;this.save()}
+  campaign(type){return this.value.campaigns[type]}
+}
+const AppStore=new AppState();
+
+class LicenseService{
+  static read(){
+    const record=Storage.read(LICENSE_KEY,null);
+    if(!record||typeof record!=='object'||!KEY_RE.test(String(record.key||'').toUpperCase()))return {active:false,record:null,expired:false};
+    let exp=typeof record.exp==='number'?record.exp:Date.parse(record.exp);
+    if(!Number.isFinite(exp)||exp<=0)return {active:false,record:null,expired:false};
+    const normalized={key:String(record.key).toUpperCase(),exp,days:Math.max(0,Math.ceil((exp-Date.now())/DAY_MS))};
+    return {active:exp>Date.now(),record:normalized,expired:exp<=Date.now()};
+  }
+  static remaining(){const status=this.read();return status.record?Math.max(0,Math.ceil((status.record.exp-Date.now())/DAY_MS)):0}
+  static async activate(key){
+    const normalized=normalizeLicenseKey(key);
+    if(!KEY_RE.test(normalized))throw new Error('Formato inválido. Use WAS1-XXXX-XXXX-XXXX-XXXX.');
+    const cfg=ConfigService.read();
+    if(cfg.licenseEndpoint){
+      const response=await fetchJson(cfg.licenseEndpoint,{method:'POST',body:{action:'activate',key:normalized}});
+      const rawExp=response.exp??response.expires_at??response.expiresAt;
+      const exp=typeof rawExp==='number'?rawExp:Date.parse(rawExp||'');
+      if(response.valid!==true||!Number.isFinite(exp)||exp<=Date.now())throw new Error('A chave não foi validada. Confira a chave ou fale com o suporte.');
+      const days=Math.max(1,Math.ceil((exp-Date.now())/DAY_MS));
+      const record={key:normalized,exp,days};
+      if(!Storage.write(LICENSE_KEY,record))throw new Error('Não foi possível salvar a ativação neste aparelho.');
+      return record;
+    }
+    // Offline legacy mode: a produção pode definir licenseEndpoint para validar no servidor.
+    const record={key:normalized,exp:Date.now()+30*DAY_MS,days:30};
+    if(!Storage.write(LICENSE_KEY,record))throw new Error('Não foi possível salvar a ativação neste aparelho.');
+    return record;
+  }
+  static clear(){Storage.remove(LICENSE_KEY)}
+}
+function normalizeLicenseKey(value){
+  let raw=String(value||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if(!raw)return '';
+  if(raw.length<=4&&'WAS1'.startsWith(raw))return raw;
+  if(raw.startsWith('WAS1'))raw=raw.slice(4);
+  raw=raw.slice(0,16);
+  return 'WAS1-'+(raw.match(/.{1,4}/g)||[]).join('-');
+}
+
+class WorkerService{
+  static get plugin(){return window.Capacitor?.Plugins?.WasWorker||window.WasWorkerBridge||null}
+  static get configured(){return !!this.plugin||!!ConfigService.read().workerBaseUrl}
+  static async request(path,{method='POST',body=null,timeout=15000,quiet=false}={}){
+    const plugin=this.plugin,cfg=ConfigService.read();
+    if(plugin&&typeof plugin.request==='function'){
+      try{return await plugin.request({path,method,body,headers:cfg.workerToken?{Authorization:'Bearer '+cfg.workerToken}:{}})}catch(error){throw WorkerLog.record(new WorkerError(String(error?.message||'O worker local não respondeu.'),{status:Number(error?.status||0),method,path}),quiet)}
+    }
+    const base=cfg.workerBaseUrl;
+    const url=new URL(path.replace(/^\//,''),base.endsWith('/')?base:base+'/');
+    const headers=cfg.workerToken?{Authorization:'Bearer '+cfg.workerToken}:{};
+    try{return await fetchJson(url.toString(),{method,body,timeout,headers})}
+    catch(error){throw WorkerLog.record(error,quiet)}
+  }
+  static async testConnection({quiet=false}={}){return this.request('/session/status',{method:'GET',timeout:8000,quiet})}
+  static async startCampaign(payload){return this.request('/campaigns/start',{body:payload,timeout:30000})}
+  static async createSchedule(payload){return this.request('/v1/schedules',{body:payload,timeout:20000})}
+  static async updateSchedule(scheduleId,payload){return this.request(`/v1/schedules/${encodeURIComponent(scheduleId)}`,{method:'PUT',body:payload,timeout:20000})}
+  static async runSchedule(scheduleId){return this.request(`/v1/schedules/${encodeURIComponent(scheduleId)}/run`,{body:{},timeout:20000})}
+  static async campaignStatus(jobId,{full=false,quiet=false}={}){return this.request((jobId?`/v1/campaigns/${encodeURIComponent(jobId)}`:'/campaigns/status')+(full?'?full=1':''),{method:'GET',timeout:10000,quiet})}
+  static async pauseCampaign(jobId,action='pause'){return this.request('/campaigns/pause',{body:{job_id:jobId,action},timeout:10000})}
+  static async stopCampaign(jobId){return this.request('/campaigns/stop',{body:{job_id:jobId},timeout:10000})}
+  static async createPairCode(phone){return this.request('/pair-code',{body:{phone},timeout:60000})}
+  static async reconnectSession(){return this.request('/session/reconnect',{body:{},timeout:20000})}
+  static async disconnectSession(){return this.request('/session/disconnect',{body:{},timeout:20000})}
+  static async logs(){return this.request('/logs',{method:'GET',timeout:4000,quiet:true})}
+  static async extractGroups(){return this.request('/v1/groups/extract',{body:{},timeout:30000})}
+  static async runTool(toolId,payload={}){return this.request(`/v1/tools/${encodeURIComponent(toolId)}`,{body:payload,timeout:30000})}
+}
+/** Falha com origem: status HTTP (0 = nem chegou ao servidor), rota e o corpo devolvido. */
+class WorkerError extends Error{
+  constructor(message,{status=0,method='',path='',data=null}={}){
+    super(status?`HTTP ${status} · ${message}`:message);
+    Object.assign(this,{name:'WorkerError',status,method,path,data,at:new Date().toISOString()});
+  }
+}
+class WorkerLog{
+  static KEY='was_worker_last_error_v1';
+  static last(){return Storage.read(this.KEY,null)}
+  static record(error,quiet=false){
+    if(!quiet)Storage.write(this.KEY,{at:error.at||new Date().toISOString(),status:error.status||0,method:error.method||'',path:error.path||'',message:String(error.message||error)});
+    return error;
+  }
+}
+async function fetchJson(url,{method='POST',body=null,timeout=15000,headers={}}={}){
+  const controller=typeof AbortController==='function'?new AbortController():null;
+  const timer=controller?setTimeout(()=>controller.abort(),timeout):null;
+  const {origin,pathname:path}=new URL(url),where={method,path};
+  try{
+    const requestHeaders={'Accept':'application/json',...headers};
+    if(body!==null)requestHeaders['Content-Type']='application/json';
+    const response=await fetch(url,{method,headers:requestHeaders,body:body===null?undefined:JSON.stringify(body),signal:controller?.signal,cache:'no-store'});
+    const raw=await response.text();
+    let data=null;try{data=JSON.parse(raw)}catch{}
+    if(!response.ok||data?.ok===false)throw new WorkerError(String(data?.error||data?.message||raw.replace(/<[^>]*>/g,' ').trim().slice(0,200)||response.statusText||'resposta sem detalhes'),{...where,status:response.status,data});
+    if(!data)throw new WorkerError('A resposta não é JSON. Confira se o endereço é mesmo o do worker.',{...where,status:response.status});
+    return data;
+  }catch(error){
+    if(error instanceof WorkerError)throw error;
+    if(error?.name==='AbortError')throw new WorkerError(`Sem resposta de ${origin}${path} em ${Math.round(timeout/1000)} s.`,where);
+    throw new WorkerError(`Sem conexão com ${origin} (${error?.message||'falha de rede'}). Confira se o serviço está aberto.`,where);
+  }finally{if(timer)clearTimeout(timer)}
+}
+
+/** O worker é a fonte da verdade: a tela só mostra o que GET /session/status respondeu. */
+class SessionService{
+  static statusLabels={disconnected:'Desconectado',awaiting_code:'Aguardando código',connecting:'Conectando',paired:'Conectado',connected:'Conectado',reconnecting:'Reconectando'}
+  static offline='';
+  static timer=null;
+  static apply(result){
+    const connected=result.connected??result.status==='connected',previous=AppStore.value.accounts[0];
+    const raw=connected?'paired':String(result.status||'disconnected').toLowerCase(),status=Object.hasOwn(this.statusLabels,raw)?raw:'connecting';
+    const phone=String(result.phone||previous?.phone||'').replace(/\D/g,''),code=connected?'':formatPairCode(result.code),error=connected?'':String(result.error||'');
+    AppStore.value.accounts=phone||code||error?[{id:'local',phone,name:String(result.name||(connected?previous?.name:'')||''),status,code,error,linked:result.linked===true}]:[];
+    this.offline='';AppStore.save();return result;
+  }
+  static async sync(options){return this.apply(await WorkerService.testConnection(options))}
+  static async generateCode(rawPhone){
+    const phone=normalizePhone(rawPhone);
+    if(!phone)throw new Error('Informe um telefone válido com DDI e DDD.');
+    const result=await WorkerService.createPairCode(phone);
+    if(!formatPairCode(result.code))throw new Error('O worker respondeu sem um código de pareamento.');
+    this.apply({status:'awaiting_code',phone,...result});
+  }
+  /** Enquanto a tela de contas está aberta, acompanha o worker sem apagar o que está sendo digitado. */
+  static watch(){
+    clearTimeout(this.timer);
+    const tick=async()=>{
+      if(AppStore.value.screen!=='accounts'||!LicenseService.read().active)return;
+      if(document.visibilityState==='visible'){
+        try{await this.sync({quiet:true})}catch(error){this.offline=error.message}
+        renderAccountList();
+      }
+      clearTimeout(this.timer);this.timer=setTimeout(tick,3000);
+    };
+    void tick();
+  }
+}
+
+class CampaignService{
+  static starting=false;
+  static payload(type,campaign=AppStore.campaign(type),scheduledAt=null){
+    const selected=new Set(campaign.selected);
+    return {
+      app:APP_NAME,mode:type,
+      recipients:campaign.items.filter(item=>selected.has(item.id)).map(item=>type==='chat'?{ref:item.id,number:item.number,name:item.name===NO_NAME?'':item.name,vars:item.vars||{}}:{ref:item.id,name:item.name,group_id:item.groupId}),
+      messages:campaign.messages.map(m=>{const options=m.poll.options.filter(o=>o.text.trim()).map(o=>o.text),question=String(m.poll.question||'').trim();return {text:m.text,poll:question&&options.length>=2?{question,options}:null}}),
+      attachment:{type:campaign.attachment.type,name:campaign.attachment.name,mime:campaign.attachment.mime,data_url:campaign.attachment.dataUrl||undefined,caption:campaign.attachment.caption},
+      delays:campaign.delays,scheduled_at:scheduledAt
+    };
+  }
+  static async start(type){
+    if(!LicenseService.read().active){renderLicenseGate();return}
+    if(this.starting)return;
+    const payload=this.payload(type);
+    if(!payload.recipients.length){showToast(`Selecione ao menos um ${type==='chat'?'contato':'grupo'}.`);return}
+    if(!payload.messages.some(message=>message.text.trim()||message.poll)&&!payload.attachment.data_url){showToast('Escreva uma mensagem, complete uma enquete com duas opções ou adicione um anexo.');return}
+    // o arquivo do anexo não é guardado entre aberturas do app: sem isto a campanha sairia sem ele
+    if(payload.attachment.name&&!payload.attachment.data_url){showToast(`O anexo “${payload.attachment.name}” não está mais na memória. Escolha o arquivo de novo ou remova o anexo.`);return}
+    this.starting=true;renderActionbar();
+    try{JobMonitor.attach(type,await WorkerService.startCampaign(payload))}
+    catch(error){
+      if(error.data?.job_id)JobMonitor.attach(type,{job_id:error.data.job_id,status:'running'});
+      JobMonitor.fail(error);
+    }finally{this.starting=false;renderActionbar();$('#main').scrollTo({top:0,behavior:'smooth'})}
+  }
+}
+
+/** Cartão da campanha: acompanha o worker do início ao fim, inclusive depois de fechar e reabrir o app. */
+const JOB_ACTIVE=['queued','running','paused'];
+class JobMonitor{
+  static failure=null;
+  static offline='';
+  static timer=null;
+  static get job(){return AppStore.value.job}
+  static attach(type,snapshot){
+    this.failure=null;this.offline='';
+    AppStore.value.job={id:String(snapshot.job_id||snapshot.id),type,snapshot,retry:[]};
+    AppStore.save();this.render();this.next(800);
+  }
+  static fail(error){this.failure={message:String(error.message||error),status:error.status||0};this.render()}
+  static next(delay=2000){clearTimeout(this.timer);this.timer=setTimeout(()=>{void this.poll()},delay)}
+  static async poll(){
+    const job=this.job;if(!job||!JOB_ACTIVE.includes(job.snapshot.status))return;
+    try{
+      let snapshot=await WorkerService.campaignStatus(job.id);
+      if(!JOB_ACTIVE.includes(snapshot.status)){
+        const full=await WorkerService.campaignStatus(job.id,{full:true});
+        // 400/404: número inválido ou sem WhatsApp. 504: pode ter chegado, reenviar duplicaria
+        job.retry=full.results.filter(item=>item.status==='pending'||item.status==='failed'&&![400,404,504].includes(item.http)).map(item=>item.ref);
+        showToast(snapshot.message||statusText(snapshot.status));
+      }
+      if(this.job!==job)return;
+      job.snapshot=snapshot;this.offline='';
+    }catch(error){
+      if(this.job!==job)return;
+      if(error.status===404){job.snapshot={...job.snapshot,status:'failed',message:error.message}}
+      else this.offline=error.message;
+    }
+    AppStore.save();this.render();this.next();
+  }
+  static async control(action){
+    const job=this.job;if(!job)return;
+    try{job.snapshot=await(action==='stop'?WorkerService.stopCampaign(job.id):WorkerService.pauseCampaign(job.id,action));this.failure=null}
+    catch(error){this.fail(error);return}
+    AppStore.save();this.render();this.next(600);
+  }
+  /** Ao abrir o app: retoma a campanha gravada ou descobre uma que o worker esteja executando (ex.: agendada). */
+  static async resume(){
+    if(this.job&&JOB_ACTIVE.includes(this.job.snapshot.status)){void this.poll();return}
+    try{const snapshot=await WorkerService.campaignStatus('',{quiet:true});if(JOB_ACTIVE.includes(snapshot.status)&&snapshot.job_id)this.attach(AppStore.value.lastSend||'chat',snapshot)}catch{}
+  }
+  static close(){this.failure=null;if(!JOB_ACTIVE.includes(this.job?.snapshot.status))AppStore.value.job=null;AppStore.save();this.render()}
+  static selectRetry(){
+    const {type,retry}=this.job,campaign=AppStore.campaign(type),ids=new Set(retry);
+    campaign.selected=campaign.items.filter(item=>ids.has(item.id)).map(item=>item.id);
+    AppStore.value.job=null;AppStore.save();Router.go(type);
+    showToast(`${campaign.selected.length} selecionado(s). Toque em Iniciar para enviar só a eles.`);
+  }
+  static render(){$$('[data-job-panel]').forEach(host=>{host.innerHTML=this.html()})}
+  static html(){
+    const fault=this.failure?`<section class="card job-card" role="alert"><div class="job-head"><h2>${JOB_ACTIVE.includes(this.job?.snapshot.status)?'O worker recusou o pedido':'A campanha não começou'}</h2></div><p class="fault">${esc(this.failure.message)}</p><div class="inline-actions">${this.failure.status===409&&!this.job?smallButton('go-accounts','phone','Contas WhatsApp'):''}${!this.failure.status?smallButton('go-settings','settings','Conexão do worker'):''}${smallButton('copy-worker-error','copy','Copiar erro')}${smallButton('job-close','x','Fechar')}</div></section>`:'';
+    const job=this.job;if(!job)return fault;
+    const s=job.snapshot,active=JOB_ACTIVE.includes(s.status),total=Number(s.total||0),results=(s.results||[]).slice().reverse();
+    const last=s.last_error,button=(action,ico,label)=>smallButton(action,ico,label);
+    return `${fault}<section class="card job-card" aria-label="Campanha"><div class="job-head"><h2>${esc(statusText(s.status))}</h2><span class="badge soft">${Number(s.sent||0)+Number(s.failed||0)} / ${total}</span></div><div class="progress-track"><span style="width:${Math.max(0,Math.min(100,Number(s.progress||0)))}%"></span></div><p class="mini-note" style="margin:0">${Number(s.sent||0)} enviados · ${Number(s.failed||0)} falha(s)${s.message?` · ${esc(s.message)}`:''}</p>${this.offline?`<p class="fault">${esc(this.offline)} A campanha segue no worker; tentando de novo.</p>`:''}${last?`<p class="fault"><b>Última falha:</b> ${last.number?`${esc(displayPhone(last.number))} · `:''}HTTP ${esc(last.http)} · ${esc(last.error)}</p>`:''}<div class="inline-actions">${active?`${s.status==='paused'?button('campaign-resume','play','Retomar'):button('campaign-pause','pause','Pausar')}${button('campaign-stop','x','Cancelar')}`:`${job.retry?.length?button('job-retry','repeat',`Selecionar ${job.retry.length} para reenviar`):''}${button('job-close','x','Fechar')}`}${last?button('copy-worker-error','copy','Copiar erro'):''}</div>${results.length?`<div class="job-list">${results.map(item=>`<div class="job-row ${item.status==='failed'?'failed':''}"><b>${item.status==='sent'?'✓':'✕'}</b><span>${esc(item.name||displayPhone(item.number))}${item.name?` · ${esc(displayPhone(item.number))}`:''}${item.status==='failed'?`<small>HTTP ${esc(item.http)} · ${esc(item.error)}</small>`:''}</span></div>`).join('')}</div>`:''}</section>`;
+  }
+}
+function statusText(status){const s=String(status||'queued').toLowerCase();return ({idle:'Nenhuma campanha ativa',queued:'Na fila do worker',running:'Campanha em andamento',paused:'Campanha pausada',completed:'Campanha concluída',completed_with_errors:'Campanha concluída com falhas',stopped:'Campanha cancelada',failed:'Campanha interrompida por erro'}[s]||'Worker processando a campanha.')}
+
+const ROUTES={chat:renderCampaignChat,groups:renderCampaignGroups,contacts:renderContacts,tools:renderTools,automation:renderAutomation,settings:renderSettings,support:renderSupport,accounts:renderAccounts,browser:renderBrowser,about:renderAbout};
+const Router={
+  history:[],
+  go(screen,options={}){
+    if(!LicenseService.read().active){renderLicenseGate();return}
+    if(!ROUTES[screen])screen='chat';
+    if(screen!==AppStore.value.screen&&!options.replace){this.history.push(AppStore.value.screen);if(this.history.length>30)this.history.shift()}
+    if(screen==='chat'||screen==='groups')AppStore.value.lastSend=screen;
+    AppStore.setScreen(screen);renderCurrent();
+    if(options.scrollTo){requestAnimationFrame(()=>{const target=$(options.scrollTo);target?.scrollIntoView({block:'start',behavior:'smooth'})})}
+  },
+  back(){if(this.history.length){this.go(this.history.pop(),{replace:true});return}this.go('chat',{replace:true})}
+};
+
+function renderCurrent(){
+  const license=LicenseService.read();
+  if(!license.active){renderLicenseGate();return}
+  $('#licenseGate').hidden=true;$('#topbar').hidden=false;$('#main').hidden=false;$('#bottomnav').hidden=false;
+  const screen=ROUTES[AppStore.value.screen]?AppStore.value.screen:'chat';
+  const host=$('#screenHost');host.innerHTML=ROUTES[screen]();
+  hydrateIcons(host);
+  renderActionbar();renderNavigation();
+  if(screen==='tools')renderToolResults();
+  if(screen==='accounts')SessionService.watch();
+  $('#main').scrollTop=0;
+  AppStore.save();
+}
+function renderLicenseGate(reason){
+  const status=LicenseService.read();
+  $('#topbar').hidden=true;$('#main').hidden=true;$('#bottomnav').hidden=true;$('#actionbar').hidden=true;
+  const gate=$('#licenseGate');gate.hidden=false;
+  const message=reason||(status.expired&&status.record?`Licença expirada em ${datePt(status.record.exp)} — insira uma nova chave.`:'');
+  const reasonEl=$('#gateReason');reasonEl.textContent=message;reasonEl.hidden=!message;
+  hydrateIcons(gate);
+  setTimeout(()=>$('#licenseKey')?.focus({preventScroll:true}),0);
+}
+function renderNavigation(){
+  const route=AppStore.value.screen,tab=route==='chat'||route==='groups'?'envios':route==='contacts'?'contatos':route==='tools'?'ferramentas':route==='automation'||route==='support'||route==='accounts'||route==='browser'||route==='about'?'automacao':'ajustes';
+  $$('[data-nav]').forEach(button=>button.classList.toggle('on',button.dataset.nav===tab));
+}
+function renderActionbar(){
+  const bar=$('#actionbar'),screen=AppStore.value.screen;
+  if(screen!=='chat'&&screen!=='groups'){bar.hidden=true;bar.innerHTML='';return}
+  const type=screen;
+  bar.hidden=false;
+  bar.innerHTML=`<button class="action-btn" data-action="clear-campaign">${icon('trash',16)}<span>Limpar</span></button><button class="action-btn" data-action="open-schedule">${icon('calendar',16)}<span>Agendar</span></button><button class="action-btn primary" data-action="start-campaign" ${CampaignService.starting?'disabled':''}>${icon('play',15)}<span>${CampaignService.starting?'Iniciando…':type==='chat'?'Iniciar Campanha':'Iniciar em Grupos'}</span></button>`;
+}
+
+function renderCampaign(type){
+  const campaign=AppStore.campaign(type),selected=new Set(campaign.selected),items=campaign.items;
+  const isChat=type==='chat',noun=isChat?'contatos':'grupos';
+  const rowTemplate=item=>isChat
+    ?`<label class="data-row chat"><input class="check" type="checkbox" data-select-type="${type}" data-id="${esc(item.id)}" ${selected.has(item.id)?'checked':''} aria-label="Selecionar ${esc(item.name)}"><span title="${esc(item.number)}">${esc(displayPhone(item.number))}</span><span title="${esc(item.name)}">${esc(item.name)}</span></label>`
+    :`<label class="data-row groups"><input class="check" type="checkbox" data-select-type="${type}" data-id="${esc(item.id)}" ${selected.has(item.id)?'checked':''} aria-label="Selecionar ${esc(item.name)}"><span title="${esc(item.name)}">${esc(item.name)}</span><span title="${esc(item.groupId)}">${esc(item.groupId)}</span><span>${esc(item.canSend||'Não')}</span></label>`;
+  const tableHead=isChat
+    ?`<div class="data-row chat head"><input class="check" type="checkbox" data-select-all="${type}" aria-label="Selecionar todos"><span>NÚMERO</span><span>NOME</span></div>`
+    :`<div class="data-row groups head"><input class="check" type="checkbox" data-select-all="${type}" aria-label="Selecionar todos"><span>NOME DO GRUPO</span><span>ID DO GRUPO</span><span>PODE ENVIAR</span></div>`;
+  const title=isChat?'Envio Chat':'Envio Grupos';
+  const listButtons=isChat
+    ?`${smallButton('choose-import','file','Carregar Excel',`data-type="${type}"`)}${smallButton('paste-contacts','copy','Colar lista')}${smallButton('add-contact','plus','Adicionar')}${smallButton('add-country-code','phone','+55 DDI')}${smallButton('remove-duplicates','copy','Duplicados')}${smallButton('clear-list','trash','Limpar')}${smallButton('download-template','download','Baixar modelo vazio',`data-type="${type}"`)}<input class="hidden" type="file" id="file-${type}" accept=".csv,.tsv,.txt,.xlsx,.xls">`
+    :`${smallButton('choose-import','file','Carregar Excel',`data-type="${type}"`)}${smallButton('extract-groups','search','Extrair grupos')}${smallButton('clear-list','trash','Limpar grupos')}${smallButton('download-template','download','Baixar modelo vazio',`data-type="${type}"`)}<input class="hidden" type="file" id="file-${type}" accept=".csv,.tsv,.txt,.xlsx,.xls">`;
+  const tabs=campaign.messages.map((_,index)=>`<button class="tab ${index===campaign.activeMessage?'on':''}" data-message-tab="${type}" data-index="${index}">Msg ${index+1}</button>`).join('');
+  const message=campaign.messages[campaign.activeMessage];
+  return `<section class="page" data-campaign="${type}"><div data-job-panel>${JobMonitor.html()}</div>
+    <div class="page-head"><div class="eyebrow">${isChat?'Campanhas individuais':'Campanhas em grupos'}</div><h1>${title}</h1><p>Prepare a campanha no celular. A sessão e a execução ficam com o worker configurado na rede local ou remota.</p></div>
+    <div class="chips" aria-label="Seções da campanha"><button class="chip on" data-action="jump" data-target="list-${type}">${icon(isChat?'contact':'users',15)}${isChat?'Contatos':'Grupos'}<span class="badge">${items.length}</span></button><button class="chip" data-action="jump" data-target="messages-${type}">${icon('message',15)}Mensagens 1–5</button><button class="chip" data-action="jump" data-target="attachment-${type}">${icon('paperclip',15)}Anexos</button><button class="chip" data-action="jump" data-target="delays-${type}">${icon('clock',15)}Atrasos</button></div>
+    <section class="card" id="list-${type}"><h2>${isChat?'Contatos da Campanha':'Grupos da Campanha'}</h2><div class="btn-row">${listButtons}</div><p class="meta" id="meta-${type}">Total: ${items.length} ${noun} · Selecionados: ${selected.size}</p><div class="table-wrap"><div role="table" aria-label="${isChat?'Número e nome dos contatos':'Nome, ID e permissão dos grupos'}">${tableHead}${items.slice(0,MAX_ROWS_SHOWN).map(rowTemplate).join('')}${hiddenRows(items.length)}${items.length?'':`<div class="empty">Nenhum ${noun} carregado.<br>Use <b>Carregar Excel</b>${isChat?' ou <b>Colar lista</b>':' ou <b>Extrair grupos</b>'}.</div>`}</div></div></section>
+    <section class="card" id="messages-${type}"><h2>Mensagens · Rotatividade 1–5</h2><div class="tabs">${tabs}</div><div class="formatbar"><button class="fmt-icon" data-action="format" data-kind="${type}" data-format="bold" aria-label="Negrito" title="Negrito"><b>B</b></button><button class="fmt-icon" data-action="format" data-kind="${type}" data-format="italic" aria-label="Itálico" title="Itálico"><i>I</i></button><button class="fmt-icon" data-action="format" data-kind="${type}" data-format="strike" aria-label="Tachado" title="Tachado"><s>S</s></button><span class="sep"></span><button data-action="variables" data-kind="${type}">${icon('variable',13)}{x} Variável</button><button data-action="markers" data-kind="${type}">${icon('tag',13)}Marcadores</button><button data-action="insert-random" data-kind="${type}">${icon('random',13)}Nº aleatório</button><button data-action="message-more" data-kind="${type}">${icon('more',14)}Mais</button></div><textarea class="textarea" id="message-${type}" data-input="message" data-kind="${type}" maxlength="3000" placeholder="Digite a mensagem...">${esc(message.text)}</textarea><div class="poll"><div class="poll-head">${icon('chart',14)}Enquete</div><input class="input" data-input="poll-question" data-kind="${type}" value="${esc(message.poll.question)}" placeholder="Pergunta da enquete" aria-label="Pergunta da enquete"><div id="poll-options-${type}">${renderPollOptions(type,message)}</div><button class="small-btn" data-action="add-poll-option" data-kind="${type}">${icon('plus',12)}Adicionar opção</button></div></section>
+    <section class="card" id="attachment-${type}"><h2>Anexos e Arquivos</h2><div class="form-grid"><div><label class="label" for="attachment-type-${type}">Tipo</label><select class="select" id="attachment-type-${type}" data-input="attachment-type" data-kind="${type}"><option value="image" ${campaign.attachment.type==='image'?'selected':''}>Imagem / Vídeo</option><option value="doc" ${campaign.attachment.type==='doc'?'selected':''}>Documento</option><option value="audio" ${campaign.attachment.type==='audio'?'selected':''}>Áudio</option></select></div><div><label class="label">Arquivo</label><div class="attach-file"><span style="padding-left:9px">${icon('paperclip',15)}</span><span class="file-name" id="attachment-name-${type}">${esc(campaign.attachment.name||'Nenhum arquivo')}</span><button type="button" data-action="choose-attachment" data-kind="${type}" aria-label="Escolher anexo">${icon('folder',16)}</button><button type="button" id="attachment-clear-${type}" data-action="clear-attachment" data-kind="${type}" aria-label="Remover anexo" ${campaign.attachment.name?'':'hidden'}>${icon('trash',16)}</button></div><input class="hidden" type="file" id="attachment-file-${type}" accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.txt"></div></div><div style="margin-top:9px"><label class="label" for="caption-${type}">Legenda</label><input class="input" id="caption-${type}" data-input="attachment-caption" data-kind="${type}" value="${esc(campaign.attachment.caption)}" placeholder="Legenda do anexo"></div><div class="btn-row" style="margin-top:9px">${smallButton('save-wasmsg','download','Salvar .wasmsg',`data-type="${type}"`)}${smallButton('open-wasmsg','folder','Abrir .wasmsg',`data-type="${type}"`)}<input class="hidden" type="file" id="wasmsg-${type}" accept=".wasmsg,.json,application/json"></div></section>
+    <section class="card" id="delays-${type}"><h2>Atrasos e Cadência</h2><ul class="delay-list"><li>Intervalo entre mensagens: <input class="number-input" type="number" min="8" max="3600" data-delay="min" data-kind="${type}" value="${campaign.delays.min}"> a <input class="number-input" type="number" min="8" max="3600" data-delay="max" data-kind="${type}" value="${campaign.delays.max}"> segundos</li><li>Pausa após lote: a cada <input class="number-input" type="number" min="1" max="20" data-delay="batch" data-kind="${type}" value="${campaign.delays.batch}"> mensagens, pausar por <input class="number-input" type="number" min="60" max="86400" data-delay="pause" data-kind="${type}" value="${campaign.delays.pause}"> segundos</li></ul><p class="mini-note">O worker controla os intervalos em segundo plano e deve aplicar os limites configurados para a conta.</p></section>
+  </section>`;
+}
+const hiddenRows=total=>total>MAX_ROWS_SHOWN?`<div class="empty">Mostrando ${MAX_ROWS_SHOWN} de ${total}. Os demais estão salvos e entram na campanha se estiverem selecionados.</div>`:'';
+function smallButton(action,ico,label,extra=''){return `<button class="small-btn" type="button" data-action="${action}" ${extra}>${ico?icon(ico,12):''}<span>${label}</span></button>`}
+function renderPollOptions(type,message){return message.poll.options.map((option,index)=>`<div class="poll-option"><input class="check" type="checkbox" data-input="poll-check" data-kind="${type}" data-index="${index}" ${option.checked?'checked':''} aria-label="Marcar opção"><input type="text" data-input="poll-option" data-kind="${type}" data-index="${index}" value="${esc(option.text)}" placeholder="Opção ${index+1}"><button class="remove-option" data-action="remove-poll-option" data-kind="${type}" data-index="${index}" aria-label="Remover opção">${icon('x',14)}</button></div>`).join('')}
+function renderCampaignChat(){return renderCampaign('chat')}
+function renderCampaignGroups(){return renderCampaign('groups')}
+
+function renderContacts(){
+  const items=AppStore.campaign('chat').items,selected=new Set(AppStore.campaign('chat').selected),query=AppStore.value.contactSearch.toLowerCase().trim();
+  const filtered=items.filter(c=>(c.number+' '+displayPhone(c.number)+' '+c.name).toLowerCase().includes(query));
+  return `<section class="page"><div class="page-head"><div class="eyebrow">Base local do dispositivo</div><h1>Contatos</h1><p>Importe, cole ou cadastre a lista da campanha.</p></div><div class="btn-row">${smallButton('choose-import','file','Carregar Excel','data-type="chat"')}${smallButton('paste-contacts','copy','Colar lista')}${smallButton('add-contact','plus','Adicionar')}${smallButton('download-contacts','download','Exportar CSV')}${smallButton('clear-list','trash','Limpar lista','data-type="chat"')}<input class="hidden" type="file" id="file-chat" accept=".csv,.tsv,.txt,.xlsx,.xls"></div><label class="searchbox">${icon('search',17)}<input id="contactSearch" data-input="contact-search" value="${esc(AppStore.value.contactSearch)}" type="search" placeholder="Buscar por número ou nome" autocomplete="off"></label><p class="meta">${items.length} contatos · ${selected.size} selecionados</p><div class="table-wrap"><div role="table" aria-label="Lista de contatos"><div class="data-row contacts head"><input class="check" type="checkbox" data-select-all="chat" aria-label="Selecionar todos"><span>NÚMERO</span><span>NOME</span><span>VARIÁVEIS</span></div>${filtered.slice(0,MAX_ROWS_SHOWN).map(c=>`<label class="data-row contacts"><input class="check" type="checkbox" data-select-type="chat" data-id="${esc(c.id)}" ${selected.has(c.id)?'checked':''} aria-label="Selecionar ${esc(c.name)}"><span>${esc(displayPhone(c.number))}</span><span>${esc(c.name)}</span><span title="${esc(Object.values(c.vars||{}).join(' · '))}">${c.consent===false?'<span class="badge alert">Recusou</span>':esc(Object.values(c.vars||{}).filter(Boolean).join(' · ')||'—')}</span></label>`).join('')+hiddenRows(filtered.length)||'<div class="empty">Nenhum contato nesta busca.</div>'}</div></div><div class="notice">${icon('info',15)}<span>Colunas extras da planilha viram variáveis da mensagem: a coluna <b>Cidade</b> é usada como <b>{cidade}</b>.</span></div></section>`;
+}
+
+const TOOL_CATEGORIES={ext:'Extratores de Dados',grp:'Ferramentas de Grupo',aut:'Automações e Filtros',lead:'Geração de Leads'};
+const TOOLS=[
+  {id:'e1',c:'ext',i:'users',name:'Extrair Membros de Grupos',desc:'Membros de grupos autorizados',detail:'Solicita ao worker os dados disponíveis das comunidades das quais a conta tem acesso autorizado. Exportação em planilha somente com finalidade permitida.',action:'Iniciar extração'},
+  {id:'e2',c:'ext',i:'contact',name:'Extrair Lista de Contatos',desc:'Exportar contatos salvos',detail:'Organiza contatos disponibilizados pela conta conectada e exporta uma cópia local para conferência.',action:'Exportar contatos'},
+  {id:'e3',c:'ext',i:'users',name:'Extrair Membros Ativos',desc:'Filtro por atividade disponível',detail:'Pede ao worker um relatório de atividade que a API autorizada disponibiliza; não tenta ler conteúdo privado nem contornar limites.',action:'Gerar relatório'},
+  {id:'e4',c:'ext',i:'message',name:'Extrair Lista de Conversas',desc:'Conversas acessíveis pela conta',detail:'Cria uma lista de conversas que o serviço conectado tem permissão para fornecer.',action:'Extrair conversas'},
+  {id:'e5',c:'ext',i:'chart',name:'Relatório de Enquetes',desc:'Resumo de respostas',detail:'Consolida os dados de enquetes que o worker recebe de campanhas autorizadas.',action:'Gerar relatório'},
+  {id:'g1',c:'grp',i:'globe',name:'Links de Grupos na Web',desc:'Fontes públicas e permitidas',detail:'Busca referências públicas por nicho e localidade. Use apenas fontes que permitam coleta e respeite as condições do site.',action:'Buscar referências'},
+  {id:'g2',c:'grp',i:'logIn',name:'Entrar em Grupos Automaticamente',desc:'Ação assistida por worker',detail:'Ação não executada pelo worker local; não ingressa em grupos automaticamente. Use somente recursos autorizados e confirmação manual.',action:'Preparar entrada'},
+  {id:'g3',c:'grp',i:'userPlus',name:'Adicionar Membros em Massa',desc:'Com consentimento e autorização',detail:'Prepara uma operação em lotes para grupos administrados por você. O serviço deve validar permissões e opt-in antes de executar.',action:'Preparar adição'},
+  {id:'g4',c:'grp',i:'search',name:'Localizador de Grupos',desc:'Pesquisa por termo',detail:'Consulta referências públicas e devolve resultados permitidos pelo serviço conectado.',action:'Buscar grupos'},
+  {id:'g5',c:'grp',i:'layers',name:'Gerador de Grupos em Massa',desc:'Preparar estrutura de grupos',detail:'Organiza nomes, descrições e participantes para criação assistida via serviço que tenha autorização para a conta.',action:'Preparar grupos'},
+  {id:'a1',c:'aut',i:'message',name:'Bot de Resposta Automática',desc:'Fluxos de atendimento',detail:'Configura respostas a mensagens recebidas com regras, horários e consentimento. O worker mantém a automação fora do aplicativo.',action:'Configurar respostas'},
+  {id:'a2',c:'aut',i:'filter',name:'Filtro de Números',desc:'Validar formato e duplicados',detail:'Valida sintaxe de telefones e remove duplicados localmente; a ferramenta não consulta contas nem dispara mensagens de teste.',action:'Filtrar lista'},
+  {id:'a3',c:'aut',i:'clock',name:'Aquecedor de Contas',desc:'Ritmo de envio responsável',detail:'Sugere cadência conservadora e pausas. Não simula atividade nem contorna limites; siga as regras do serviço e respeite opt-outs.',action:'Ver cadência segura'},
+  {id:'a4',c:'aut',i:'repeat',name:'Aquecedor de Grupos',desc:'Rotina assistida pelo worker',detail:'Planeja uma rotina autorizada de comunicação para grupos administrados; sem geração artificial de atividade.',action:'Planejar rotina'},
+  {id:'a5',c:'aut',i:'file',name:'Gerador de CSV Google',desc:'Formato para Google Contacts',detail:'Gera um CSV local com os contatos escolhidos no formato de importação do Google Contacts.',action:'Gerar CSV'},
+  {id:'l1',c:'lead',i:'globePin',name:'Extrator do Google Maps',desc:'Dados comerciais públicos',detail:'Prepara uma consulta de empresas por categoria e localidade por meio do worker configurado, respeitando termos de uso e privacidade.',action:'Preparar consulta'},
+  {id:'l2',c:'lead',i:'mail',name:'Extrator de E-mail e Telefone',desc:'Dados publicados para contato',detail:'Organiza dados comerciais publicados para esse fim. Não use listas obtidas sem permissão.',action:'Preparar extração'},
+  {id:'l3',c:'lead',i:'share',name:'Extrator de Redes Sociais',desc:'Perfis públicos autorizados',detail:'Organiza informações públicas que a fonte permite usar para contato comercial.',action:'Preparar coleta'},
+  {id:'l4',c:'lead',i:'link',name:'Verificador de Links de Grupo',desc:'Checagem via worker conectado',detail:'Solicita ao worker a verificação de convites autorizados; a resposta é apresentada sem tentar ingressar nos grupos.',action:'Verificar links'},
+  {id:'l5',c:'lead',i:'calendar',name:'Agendamentos de Envio',desc:'Campanhas programadas',detail:'Cria e administra campanhas agendadas que o worker mantém em segundo plano, mesmo quando o celular não está aberto.',action:'Abrir agendamentos'}
+];
+function renderTools(){
+  const state=AppStore.value,active=new Set(state.activeTools);
+  return `<section class="page" id="toolsPage"><div class="page-head"><div class="eyebrow">Recursos conectáveis ao worker</div><h1>Ferramentas</h1><p id="toolSubtitle">20 ferramentas disponíveis · ${active.size} ativas</p></div><label class="searchbox">${icon('search',17)}<input id="toolSearch" data-input="tool-search" type="search" value="${esc(state.toolSearch)}" placeholder="Buscar ferramenta..." autocomplete="off"></label><div class="zoom-row"><span>Zoom:</span><button class="zoom-btn" data-action="zoom-minus" aria-label="Diminuir zoom">A-</button><span class="zoom-value" id="zoomValue">${state.zoom}%</span><button class="zoom-btn" data-action="zoom-plus" aria-label="Aumentar zoom">A+</button><span class="active-count">Ativas: <b id="activeToolCount">${active.size}</b></span></div><div class="chips" id="toolFilters" style="position:static;margin:0 -16px;padding-top:10px;padding-bottom:4px">${toolFilters()}</div><div id="toolResults"></div></section>`;
+}
+function toolFilters(){
+  const state=AppStore.value,active=new Set(state.activeTools);
+  const list=[['all','Todas',20],['ext','Extratores',5],['grp','Grupos',5],['aut','Automações',5],['lead','Leads',5],['active','Ativas',active.size]];
+  return list.map(([key,label,count])=>`<button class="chip ${state.toolFilter===key?'on':''}" data-action="tool-filter" data-filter="${key}">${label} <span class="badge">${count}</span></button>`).join('');
+}
+function renderToolResults(){
+  const host=$('#toolResults');if(!host)return;
+  const state=AppStore.value,active=new Set(state.activeTools),query=state.toolSearch.trim().toLowerCase();
+  const matches=TOOLS.filter(tool=>(state.toolFilter==='all'||(state.toolFilter==='active'?active.has(tool.id):tool.c===state.toolFilter))&&(!query||(tool.name+' '+tool.desc+' '+tool.detail).toLowerCase().includes(query)));
+  let html='';
+  for(const category of Object.keys(TOOL_CATEGORIES)){
+    const tools=matches.filter(tool=>tool.c===category);if(!tools.length)continue;
+    html+=`<h2 class="section-title">${TOOL_CATEGORIES[category]}</h2><div class="tool-grid ${state.zoom>=130?'single':''}" style="--zoom:${state.zoom/100}">${tools.map(tool=>`<button class="tool-card" data-action="open-tool" data-tool="${tool.id}" aria-label="${esc(tool.name)}"><span class="tool-icon">${icon(tool.i,19)}</span><span class="tool-copy"><b>${esc(tool.name)}</b><small>${esc(tool.desc)}</small></span>${active.has(tool.id)?'<span class="tool-chip">Ativa</span>':''}${icon('chevron',13)}</button>`).join('')}</div>`;
+  }
+  host.innerHTML=html||'<div class="empty">Nenhuma ferramenta encontrada nesta busca ou filtro.</div>';
+  hydrateIcons(host);
+  $('#toolSubtitle').textContent=`20 ferramentas disponíveis · ${active.size} ${active.size===1?'ativa':'ativas'}`;
+  $('#activeToolCount').textContent=active.size;
+  $('#zoomValue').textContent=state.zoom+'%';
+  host.style.setProperty('--zoom',state.zoom/100);
+}
+function openToolSheet(id){
+  const tool=TOOLS.find(item=>item.id===id);if(!tool)return;
+  const active=new Set(AppStore.value.activeTools).has(id);
+  const sheet=$('#sheetCard');
+  sheet.innerHTML=`<div class="grab"></div><div class="account-head"><span class="tool-icon">${icon(tool.i,22)}</span><strong>${esc(tool.name)}</strong><button class="modal-close" data-action="sheet-close" aria-label="Fechar">${icon('x',18)}</button></div><p class="modal-copy" style="margin:8px 0 13px">${esc(TOOL_CATEGORIES[tool.c])}</p><p style="font-size:13px;color:#C5CBC8;line-height:1.5;margin-bottom:14px">${esc(tool.detail)}</p><div class="settings-card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px"><div><b style="font-size:13px;font-weight:550">${active?'Ferramenta ativa':'Ferramenta inativa'}</b><p class="mini-note" style="margin-top:2px">Ativar apenas habilita o acesso ao recurso.</p></div><button class="switch ${active?'on':''}" type="button" role="switch" aria-checked="${active}" data-action="tool-toggle" data-tool="${id}" aria-label="Ativar ${esc(tool.name)}">${icon(active?'check':'plus',15)}</button></div><button class="action-btn primary" style="width:100%;min-height:43px" data-action="tool-run" data-tool="${id}">${icon('play',15)}${esc(tool.action)}</button><p class="mini-note">As ações de conta e campanha são processadas pelo worker configurado. O aplicativo não abre o WhatsApp para disparar.</p>`;
+  $('#sheetLayer').classList.add('open');$('#sheetLayer').setAttribute('aria-hidden','false');hydrateIcons(sheet);
+}
+function renderAutomation(){
+  const schedules=AppStore.value.scheduled;
+  return `<section class="page"><div class="page-head"><div class="eyebrow">Worker em segundo plano</div><h1>Automação</h1><p>Agendamentos salvos no aparelho e sincronizados com o worker quando configurado.</p></div><div data-job-panel>${JobMonitor.html()}</div><div class="btn-row">${smallButton('open-schedule','plus','Novo agendamento')}${smallButton('go-support','file','Guia e suporte')}</div><h2 class="section-title">Campanhas Agendadas</h2><div id="automationSchedules">${renderScheduleCards(schedules)}</div><div class="notice">${icon('clock',15)}<span>O app monta e guarda a agenda. O worker configurado executa fora do aplicativo; sem worker ativo, nenhum disparo é simulado.</span></div>${renderDiagnostics()}</section>`;
+}
+function renderDiagnostics(){
+  const last=WorkerLog.last();
+  return `<section class="settings-card" style="margin-top:13px"><h2>Diagnóstico & backup</h2><p class="card-sub" data-last-error>${last?`Último erro: ${esc(datePt(last.at))} ${esc(timePt(last.at))} · ${esc(last.message)}`:'Nenhum erro do worker registrado neste aparelho.'}</p><div class="btn-row" style="flex-wrap:wrap">${smallButton('copy-worker-error','copy','Copiar último erro do worker')}${smallButton('backup-export','download','Exportar backup JSON')}${smallButton('backup-import','upload','Importar backup JSON')}</div><input class="hidden" type="file" id="backup-file" accept=".json,application/json"></section>`;
+}
+function renderScheduleCards(schedules){
+  if(!schedules.length)return '<div class="empty">Nenhuma campanha agendada.<br>Use “Agendar” em Envio Chat ou Envio Grupos.</div>';
+  return schedules.map(item=>`<article class="schedule-card"><div style="display:flex;align-items:flex-start;gap:8px"><div style="flex:1;min-width:0"><h3>${esc(item.name)}</h3><p class="schedule-meta">${datePt(item.when)} · ${timePt(item.when)} · ${Number(item.count||0)} ${item.type==='chat'?'contatos':'grupos'}</p></div><span class="badge soft">${esc(item.status||'Aguardando')}</span></div>${item.syncError?`<p class="fault">${esc(item.syncError)}</p>`:''}<div class="inline-actions"><button class="small-btn" data-action="schedule-edit" data-id="${esc(item.id)}">${icon('settings',13)}Editar</button><button class="small-btn" data-action="schedule-duplicate" data-id="${esc(item.id)}">${icon('copy',13)}Duplicar</button><button class="small-btn" data-action="schedule-sync" data-id="${esc(item.id)}">${icon('repeat',13)}${item.workerScheduleId?'Atualizar':'Sincronizar'}</button><button class="small-btn" data-action="schedule-run" data-id="${esc(item.id)}">${icon('play',13)}Executar agora</button></div></article>`).join('');
+}
+function renderSupport(){
+  return `<section class="page"><div class="page-head"><div class="eyebrow">Ajuda e continuidade</div><h1>Suporte, .wasmsg & Agendamentos</h1><p>Campanhas locais, backups e execução via worker.</p></div><h2 class="section-title" id="support-schedules">Campanhas Agendadas</h2><div id="supportSchedules">${renderScheduleCards(AppStore.value.scheduled)}</div><h2 class="section-title">Guia Salvar / Abrir (.wasmsg)</h2><details class="accordion"><summary>Como Salvar Campanhas (.wasmsg)</summary><div class="accordion-body"><ol><li>Prepare as mensagens, enquete, anexos e atrasos em Envio Chat ou Envio Grupos.</li><li>Toque em <b>Salvar .wasmsg</b> para exportar a configuração para o aparelho.</li><li>O arquivo pode conter dados da campanha selecionada; compartilhe somente com quem deve ter acesso.</li></ol><button class="small-btn" data-route="chat">${icon('send',13)}Ir para Envio Chat</button></div></details><details class="accordion"><summary>Como Importar Arquivos (.wasmsg)</summary><div class="accordion-body"><ol><li>Abra Envio Chat ou Envio Grupos.</li><li>Toque em <b>Abrir .wasmsg</b> e selecione o arquivo.</li><li>Mensagens, anexos e cadência serão carregados no editor.</li></ol><button class="small-btn" data-action="open-wasmsg" data-type="chat">${icon('folder',13)}Abrir .wasmsg agora</button><input class="hidden" type="file" id="support-wasmsg" accept=".wasmsg,.json,application/json"></div></details><details class="accordion"><summary>Backup geral do aparelho</summary><div class="accordion-body"><p>Exporta contatos, grupos, campanhas e agendamentos. A licença não é incluída no arquivo.</p><div class="inline-actions"><button class="small-btn" data-action="backup-export">${icon('download',13)}Exportar backup geral</button><button class="small-btn" data-action="backup-import">${icon('upload',13)}Importar backup</button><input class="hidden" type="file" id="backup-file" accept=".json,application/json"></div></div></details><h2 class="section-title">Atalhos & Acesso Rápido</h2><div class="shortcut-grid"><button class="shortcut" data-route="accounts">${icon('phone',15)}Contas WhatsApp</button><button class="shortcut" data-route="browser">${icon('globe',15)}Navegador Integrado</button><button class="shortcut" data-route="settings">${icon('settings',15)}Configurações</button><button class="shortcut" data-action="renew-license">${icon('key',15)}Licença</button></div><section class="support-card" style="margin-top:13px"><h2>Boas práticas para envio responsável</h2><ul class="tips-list"><li>Envie somente a pessoas que autorizaram o contato e respeite imediatamente pedidos para parar.</li><li>Use listas próprias, mantenha intervalos conservadores e siga os termos do WhatsApp e as leis aplicáveis.</li><li>Não use números comprados, raspados sem permissão ou automações para contornar limites.</li><li>Delegue sessões e campanhas ao worker configurado; monitore o status antes de agendar novos lotes.</li></ul></section><section class="support-card"><div class="support-row"><div class="support-links"><h2>Suporte oficial</h2><a class="support-link" href="https://wa.me/5511977888609" target="_blank" rel="noopener">${icon('phone',17)}WhatsApp: 55 11 97788-8609</a><a class="support-link" href="mailto:smartmacro77@gmail.com">${icon('mail',17)}smartmacro77@gmail.com</a></div><a class="qr-box" href="https://wa.me/5511977888609" target="_blank" rel="noopener" aria-label="Abrir QR de suporte WhatsApp">${supportQrSvg()}</a></div><p class="mini-note">O QR direciona para o WhatsApp do suporte.</p></section></section>`;
+}
+function renderSettings(){
+  const lic=LicenseService.read(),cfg=ConfigService.read(),paired=AppStore.value.accounts.filter(a=>a.status==='paired').length;
+  const licenseText=lic.active?`Ativa · ${lic.days} ${lic.days===1?'dia':'dias'} restantes · até ${datePt(lic.record.exp)}`:'Sem licença ativa';
+  return `<section class="page"><div class="page-head"><div class="eyebrow">Controle e segurança</div><h1>Ajustes</h1><p>Licença, contas e conexões do Was a Sender Mobile.</p></div><section class="settings-card"><h2>Licença & acesso</h2><div class="status-row"><span class="status-dot ${lic.active?'live':'off'}"></span><span>${esc(licenseText)}</span></div><p class="mini-note">Chave: ${lic.record?esc(maskKey(lic.record.key)):'nenhuma chave ativada'}</p><div class="inline-actions"><button class="action-btn primary" data-action="renew-license">${icon('key',15)}Trocar / renovar chave</button></div></section><section class="settings-card"><h2>Contas WhatsApp</h2><p class="card-sub">${paired} conectada(s) · conexão por código de pareamento, sem QR.</p><button class="action-btn" data-route="accounts">${icon('phone',15)}Gerenciar contas</button><div class="notice">${icon('clock',15)}<span>Execução em segundo plano depende do worker em execução e da conta pareada.</span></div></section><section class="settings-card"><h2>Serviço de worker</h2><p class="card-sub">Configure HTTP na rede local/Termux ou HTTPS em um host remoto. Nenhum disparo é feito diretamente pelo WebView.</p><form id="workerConfigForm"><div class="form-group"><label class="label" for="workerUrl">URL base do worker</label><input class="input" id="workerUrl" name="workerUrl" type="url" inputmode="url" value="${esc(cfg.workerBaseUrl)}" placeholder="http://127.0.0.1:3000"></div><div class="inline-actions" style="margin-top:-8px"><button class="small-btn" type="button" data-action="worker-local-shortcut">${icon('link',13)}Usar http://127.0.0.1:3000</button></div><div class="form-group"><label class="label" for="workerToken">Token do worker (se exigido)</label><input class="input" id="workerToken" name="workerToken" type="password" autocomplete="current-password" value="${esc(cfg.workerToken)}" placeholder="Bearer token local opcional"></div><div class="form-group"><label class="label" for="licenseUrl">Endpoint de validação de licença (opcional)</label><input class="input" id="licenseUrl" name="licenseUrl" type="url" inputmode="url" value="${esc(cfg.licenseEndpoint)}" placeholder="https://api.exemplo.com/license/activate"></div><p class="mini-note">HTTP só é aceito para localhost, emulador ou IP privado. O token fica salvo apenas neste aparelho; use HTTPS para hosts externos. O worker permite CORS do Capacitor e hosts locais.</p><div class="status-row" id="workerConnectionStatus" role="status" aria-live="polite"><span class="status-dot ${WorkerService.configured?'wait':'off'}"></span><span>${WorkerService.configured?'Worker configurado · ainda não testado':'Worker não configurado'}</span></div><div class="inline-actions"><button class="action-btn primary" type="submit">Salvar conexão</button><button class="action-btn" type="button" data-action="worker-test">${icon('repeat',15)}Testar conexão</button></div></form></section>${renderDiagnostics()}<section class="settings-card"><h2>Dados locais</h2><p class="card-sub">Contatos e configurações ficam neste aparelho. Exporte um backup antes de limpar.</p><div class="inline-actions"><button class="small-btn" data-action="data-clear">${icon('trash',13)}Limpar dados locais</button></div></section><section class="settings-card"><h2>Sobre</h2><p class="card-sub">Was a Sender Mobile · interface mobile-first com cliente offline para WebView.</p><button class="action-btn" data-route="about">${icon('info',15)}Sobre este aplicativo</button></section></section>`;
+}
+function renderAccounts(){
+  return `<section class="page"><div class="page-head"><div class="eyebrow">Sessão do worker</div><h1>Contas WhatsApp</h1><p>Vincule com o código de pareamento, sem QR.</p></div><section class="settings-card"><h2>Adicionar conta</h2><form id="pairForm"><label class="label" for="pairPhone">Telefone com DDI e DDD</label><div style="display:flex;gap:7px"><input class="input" id="pairPhone" name="phone" type="tel" inputmode="tel" placeholder="55 11 99999-9999" required><button class="action-btn primary" id="pairSubmit" type="submit" style="min-width:118px">${icon('key',15)}Gerar código</button></div><div class="error-text" id="pairError" role="alert"></div></form><div class="notice">${icon('shield',15)}<span>No WhatsApp: <b>Aparelhos conectados → Conectar um aparelho → Conectar com número de telefone</b>. O código tem 8 letras e números, como <b>89GV-C3XB</b>.</span></div></section><h2 class="section-title">Conta do worker</h2><div id="accountList">${accountListHtml()}</div><button class="action-btn ghost" style="width:100%;margin-top:12px" data-route="settings">${icon('settings',15)}Voltar para Ajustes</button></section>`;
+}
+function renderAccountList(){const host=$('#accountList'),html=accountListHtml();if(host&&host.dataset.html!==html){host.innerHTML=html;host.dataset.html=html}}
+function accountListHtml(){
+  const offline=SessionService.offline?`<p class="fault">${esc(SessionService.offline)}</p>`:'';
+  return offline+(AppStore.value.accounts.map(account=>{
+    const live=account.status==='paired',phone=displayPhone(account.phone)||'Worker local';
+    return `<article class="account-card"><div class="account-head"><strong>${esc(phone)}${account.name?` · ${esc(account.name)}`:''}</strong><span class="badge soft"><span class="status-dot ${live?'live':account.status==='disconnected'?'off':'wait'}"></span>${esc(SessionService.statusLabels[account.status]||account.status)}</span></div>${account.code?`<div class="account-code" aria-label="Código de pareamento">${esc(account.code)}</div><p class="mini-note" style="text-align:center">Digite este código no WhatsApp. A tela muda sozinha quando a conta conectar.</p><div class="inline-actions">${smallButton('pair-copy','copy','Copiar código')}</div>`:''}${account.error?`<p class="fault">${esc(account.error)}</p>`:''}<div class="inline-actions">${live||account.linked?smallButton('session-disconnect','x','Desconectar'):''}${!live&&account.linked?smallButton('session-reconnect','repeat','Reconectar'):''}${!live&&!account.linked&&!account.code&&account.phone?smallButton('pair-again','repeat','Gerar novo código',`data-phone="${esc(account.phone)}"`):''}</div></article>`;
+  }).join('')||(offline?'':'<div class="empty">Nenhuma conta vinculada.<br>Informe um número acima para gerar o código.</div>'));
+}
+function renderBrowser(){
+  return `<section class="page"><div class="page-head"><div class="eyebrow">Atalho seguro</div><h1>Navegador Integrado</h1><p>Abre um destino por meio do plugin Browser do Capacitor quando instalado.</p></div><section class="settings-card"><label class="label" for="browserUrl">Endereço</label><input class="input" id="browserUrl" type="url" inputmode="url" value="https://www.google.com" placeholder="https://exemplo.com"><div class="inline-actions"><button class="action-btn primary" data-action="browser-open">${icon('globe',15)}Abrir endereço</button><button class="small-btn" data-action="browser-wa">WhatsApp Web</button></div><p class="mini-note">O navegador integrado não faz pareamento nem envia campanhas; essas tarefas ficam com o worker.</p></section></section>`;
+}
+function renderAbout(){
+  const license=LicenseService.read();
+  return `<section class="page"><div class="page-head"><div class="eyebrow">Informações do aplicativo</div><h1>Was a Sender Mobile</h1><p>CRM mobile-first para montar contatos, mensagens e campanhas com execução delegada.</p></div><section class="settings-card"><h2>Arquitetura</h2><p class="card-sub">Este cliente organiza campanhas localmente. Sessões, códigos de pareamento e envios são responsabilidade de um worker local (PC/Termux) ou remoto configurado no aparelho.</p><p class="card-sub">A interface não abre o WhatsApp para realizar envios e não mantém uma campanha simulada como se tivesse sido enviada.</p></section><section class="settings-card"><h2>Licença</h2><p class="card-sub">${license.active?`Ativa até ${datePt(license.record.exp)} · ${license.days} dias restantes`:'Sem licença ativa'}</p><button class="action-btn" data-action="renew-license">${icon('key',15)}Trocar ou renovar chave</button></section><section class="settings-card"><h2>Suporte</h2><a class="support-link" href="https://wa.me/5511977888609" target="_blank" rel="noopener">${icon('phone',16)}55 11 97788-8609</a><a class="support-link" href="mailto:smartmacro77@gmail.com">${icon('mail',16)}smartmacro77@gmail.com</a></section></section>`;
+}
+
+function renderScheduleModal(schedule=null,kind=AppStore.value.screen==='groups'?'groups':'chat'){
+  const isEdit=!!schedule,campaign=schedule?.campaign||AppStore.campaign(kind);
+  const selected=new Set(campaign.selected),recipientCount=campaign.items.filter(item=>selected.has(item.id)).length;
+  showModal({title:isEdit?'Editar agendamento':'Agendar campanha',body:`<form id="scheduleForm"><div class="form-group"><label class="label" for="scheduleName">Nome da campanha</label><input class="input" id="scheduleName" name="name" maxlength="80" required value="${esc(schedule?.name||`Campanha ${kind==='chat'?'Chat':'Grupos'}`)}"></div><div class="form-grid form-group"><div><label class="label" for="scheduleWhen">Data e hora</label><input class="input" id="scheduleWhen" name="when" type="datetime-local" required value="${esc(schedule?.when||nowLocalInput(60))}"></div><div><span class="label">Destinatários</span><div class="inline-info">${recipientCount} selecionado(s)</div></div></div><p class="mini-note">Com worker e conta pareada, a agenda é enviada ao serviço para execução em segundo plano. Sem conexão, ela fica salva neste aparelho como pendente.</p><div class="error-text" id="scheduleError" role="alert"></div></form>`,actions:[{label:isEdit?'Salvar alterações':'Salvar agendamento',primary:true,run:async()=>{
+    const form=$('#scheduleForm'),name=$('#scheduleName').value.trim(),when=$('#scheduleWhen').value,error=$('#scheduleError');
+    const fail=message=>{if(error)error.textContent=message;return false};
+    if(!form.reportValidity()||!name||!when)return false;
+    const timestamp=new Date(when).getTime();
+    if(!Number.isFinite(timestamp)||timestamp<=Date.now())return fail('Escolha uma data e hora futuras.');
+    const source=clone(schedule?.campaign||AppStore.campaign(kind)),ids=new Set(source.selected),recipients=source.items.filter(item=>ids.has(item.id));
+    if(!recipients.length)return fail(`Selecione ao menos um ${kind==='chat'?'contato':'grupo'} antes de agendar.`);
+    const hasCampaignContent=source.messages.some(message=>message.text.trim()||(message.poll.question.trim()&&message.poll.options.filter(option=>option.text.trim()).length>=2))||!!source.attachment.dataUrl;
+    if(!hasCampaignContent)return fail('Escreva uma mensagem, complete uma enquete ou adicione um anexo antes de agendar.');
+    const item=schedule||{id:makeId(),status:'Local · worker não conectado',workerScheduleId:''};
+    Object.assign(item,{name,when,count:recipients.length,type:kind,campaign:source});
+    if(!schedule)AppStore.value.scheduled.unshift(item);
+    AppStore.save();closeModal();renderCurrent();
+    const synced=await syncSchedule(item);
+    if(synced)showToast(isEdit?'Agendamento atualizado no worker.':'Campanha agendada no worker.');
+    else showToast(`Salvo só neste aparelho. ${item.syncError||''}`);
+    return true;
+  }}]});
+}
+
+/* ========= Campaign data and local files ========= */
+/** Só dígitos, sempre com DDI. Sem “+”, 10 ou 11 dígitos são DDD + número do Brasil. Devolve '' se não for telefone. */
+function normalizePhone(raw){
+  const text=String(raw??'').trim();
+  if(!text||/[a-z]/i.test(text))return ''; // 5,512E+12: o Excel já perdeu os dígitos
+  let digits=text.replace(/\D/g,'');
+  const international=/^(\+|00)/.test(text);
+  if(text.startsWith('00'))digits=digits.slice(2);
+  if(!international&&(digits.length===10||digits.length===11))digits='55'+digits;
+  return digits.length>=10&&digits.length<=15?digits:'';
+}
+/** Recebe o número já normalizado. */
+function displayPhone(value){
+  const digits=String(value||'');
+  if(!/^\d+$/.test(digits))return digits;
+  const br=digits.match(/^55(\d{2})(\d{4,5})(\d{4})$/);
+  return br?`+55 ${br[1]} ${br[2]}-${br[3]}`:'+'+digits;
+}
+function varKey(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'')}
+/** Contato ou grupo vindo de qualquer lugar (salvo, backup, .wasmsg). Consentimento ausente vale como verdadeiro. */
+function normalizeItem(type,item,legacy=false){
+  if(type==='groups')return {...item,canSend:item?.canSend||'Sim'};
+  return {...item,number:normalizePhone(item?.number)||String(item?.number||''),name:String(item?.name||NO_NAME),vars:item?.vars||{},consent:legacy||item?.consent!==false};
+}
+function makeId(){return (globalThis.crypto?.randomUUID?.()||`${Date.now()}-${Math.random().toString(36).slice(2,9)}`)}
+function addContactFromForm(){
+  const number=normalizePhone($('#newNumber')?.value),name=$('#newName')?.value.trim()||NO_NAME;
+  if(!number){$('#newError').textContent='Informe um número com DDD válido.';return false}
+  const campaign=AppStore.campaign('chat');
+  if(campaign.items.some(item=>item.number===number)){$('#newError').textContent='Este número já está cadastrado.';return false}
+  const item={id:makeId(),number,name,vars:{},consent:true};campaign.items.push(item);campaign.selected.push(item.id);
+  AppStore.save();closeModal();renderCurrent();showToast('Contato adicionado.');return true;
+}
+function openAddContact(){showModal({title:'Adicionar contato',body:`<div class="form-group"><label class="label" for="newNumber">Número com DDI / DDD</label><input class="input" id="newNumber" type="tel" inputmode="tel" placeholder="55 11 99999-9999"></div><div class="form-group"><label class="label" for="newName">Nome</label><input class="input" id="newName" maxlength="80" placeholder="Nome do contato"></div><div class="error-text" id="newError"></div><div class="btn-row">${smallButton('paste-contacts','copy','Colar vários de uma vez')}</div>`,actions:[{label:'Adicionar',primary:true,run:addContactFromForm}]})}
+function clearList(type){
+  const campaign=AppStore.campaign(type);if(!campaign.items.length){showToast('A lista já está vazia.');return}
+  const oldItems=campaign.items,oldSelected=campaign.selected;
+  campaign.items=[];campaign.selected=[];AppStore.save();renderCurrent();showToast(type==='chat'?'Contatos removidos.':'Grupos removidos.','Desfazer',()=>{campaign.items=oldItems;campaign.selected=oldSelected;AppStore.save();renderCurrent()});
+}
+function toggleSelection(type,id,checked){
+  const campaign=AppStore.campaign(type),set=new Set(campaign.selected);
+  if(checked)set.add(id);else set.delete(id);
+  campaign.selected=[...set];AppStore.save();
+  const meta=$(`#meta-${type}`);if(meta)meta.textContent=`Total: ${campaign.items.length} ${type==='chat'?'contatos':'grupos'} · Selecionados: ${campaign.selected.length}`;
+}
+function setSelectAll(type,checked){
+  const campaign=AppStore.campaign(type);campaign.selected=checked?campaign.items.map(item=>item.id):[];AppStore.save();renderCurrent();
+}
+function applyDdi(){
+  const campaign=AppStore.campaign('chat');let count=0;
+  for(const item of campaign.items){const number=normalizePhone(item.number);if(number&&number!==item.number){item.number=number;count++}}
+  AppStore.save();renderCurrent();showToast(count?`DDI +55 aplicado a ${count} contato(s).`:'Os contatos já têm DDI.');
+}
+function removeDuplicates(){
+  const campaign=AppStore.campaign('chat'),seen=new Set(),removed=[];
+  campaign.items=campaign.items.filter(item=>{const id=item.number;if(seen.has(id)){removed.push(item.id);return false}seen.add(id);return true});
+  campaign.selected=campaign.selected.filter(id=>!removed.includes(id));AppStore.save();renderCurrent();showToast(removed.length?`${removed.length} duplicado(s) removido(s).`:'Nenhum duplicado encontrado.');
+}
+/** Navegador: baixa. APK: a WebView ignora downloads, então o plugin WasFiles grava em Downloads. Devolve onde ficou. */
+async function saveFile(name,data,mime='application/octet-stream'){
+  const blob=data instanceof Blob?data:new Blob([data],{type:mime});
+  if(window.Capacitor?.isNativePlatform?.()){
+    const base64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]||'');reader.onerror=()=>reject(new Error('Não foi possível preparar o arquivo.'));reader.readAsDataURL(blob)});
+    const saved=await window.Capacitor.nativePromise('WasFiles','save',{name,data:base64});
+    return String(saved?.path||'Downloads');
+  }
+  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.style.display='none';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
+  return 'Downloads';
+}
+async function saveWithToast(label,name,data,mime){
+  try{showToast(`${label} salvo em ${await saveFile(name,data,mime)}.`)}
+  catch(error){showToast(`Não foi possível salvar: ${error?.message||error}`)}
+}
+async function copyText(text){
+  try{await navigator.clipboard.writeText(text);return true}catch{}
+  const area=document.createElement('textarea');area.value=text;area.style.cssText='position:fixed;opacity:0';document.body.append(area);area.select();
+  let done=false;try{done=document.execCommand('copy')}catch{}
+  area.remove();return done;
+}
+function downloadTemplate(type){
+  const text=type==='chat'?'numero;nome;cidade\r\n':'nome;id_grupo\r\n';
+  void saveWithToast('Modelo CSV',type==='chat'?'modelo_contatos.csv':'modelo_grupos.csv','\ufeff'+text,'text/csv;charset=utf-8');
+}
+function downloadContacts(){
+  const items=AppStore.campaign('chat').items,vars=[...new Set(items.flatMap(item=>Object.keys(item.vars||{})))];
+  const rows=[['numero','nome',...vars],...items.map(c=>[c.number,c.name,...vars.map(key=>c.vars?.[key]??'')])];
+  const csv=rows.map(row=>row.map(cell=>'"'+String(cell).replace(/"/g,'""')+'"').join(';')).join('\r\n');
+  void saveWithToast('CSV de contatos','contatos_was_mobile.csv','\ufeff'+csv,'text/csv;charset=utf-8');
+}
+function csvRows(source){
+  const separator=source.match(/^\ufeff?sep=(.)\r?\n/i),text=separator?source.slice(separator[0].length):source.replace(/^\ufeff/,'');
+  const firstLine=(text.split(/\r?\n/).find(line=>line.trim())||''),counts={';':0,',':0,'\t':0};let headerQuoted=false;
+  for(let i=0;i<firstLine.length;i++){const ch=firstLine[i];if(ch==='"'&&firstLine[i+1]==='"'&&headerQuoted){i++;continue}if(ch==='"'){headerQuoted=!headerQuoted;continue}if(!headerQuoted&&Object.hasOwn(counts,ch))counts[ch]++}
+  const candidates=Object.entries(counts).sort((a,b)=>b[1]-a[1]),delimiter=separator?.[1]||(candidates[0][1]?candidates[0][0]:',');
+  const rows=[];let row=[],field='',quoted=false;
+  for(let i=0;i<text.length;i++){
+    const ch=text[i];
+    if(ch==='"'&&quoted&&text[i+1]==='"'){field+='"';i++;continue}
+    if(ch==='"'){quoted=!quoted;continue}
+    if(!quoted&&ch===delimiter){row.push(field.trim());field='';continue}
+    if(!quoted&&(ch==='\n'||ch==='\r')){if(ch==='\r'&&text[i+1]==='\n')i++;row.push(field.trim());if(row.some(Boolean))rows.push(row);row=[];field='';continue}
+    field+=ch;
+  }
+  row.push(field.trim());if(row.some(Boolean))rows.push(row);return rows;
+}
+function headerMap(header){return header.map(text=>varKey(text).replaceAll('_',''))}
+const refused=value=>/^(nao|n|no|false|0|recusou|opt.?out)$/.test(varKey(value));
+/**
+ * Linhas de planilha, CSV ou texto colado → itens prontos.
+ * Acha o cabeçalho e a coluna do telefone pelo nome e confere pelo conteúdo; as outras colunas viram variáveis.
+ */
+function readRows(rows,type){
+  const items=[],invalid=[],vars=new Map(),seen=new Set();let repeated=0;
+  rows=rows.map(row=>row.map(cell=>String(cell??'').trim())).filter(row=>row.some(Boolean));
+  if(!rows.length)return {items,invalid,vars:[],repeated};
+  const width=Math.max(...rows.slice(0,200).map(row=>row.length)),columns=[...Array(width).keys()];
+  if(type==='groups'){
+    const first=headerMap(rows[0]),header=first.some(name=>['idgrupo','groupid','nomegrupo','groupname','nome','name'].includes(name))?first:[];
+    const at=(names,fallback)=>{const index=header.findIndex(name=>names.includes(name));return index>=0?index:fallback};
+    const id=at(['idgrupo','groupid','id'],1),name=at(['nome','name','nomegrupo','groupname'],0),allowed=at(['podeenviar','permitido','cansend'],header.length?-1:2);
+    for(const row of header.length?rows.slice(1):rows){
+      if(!/@g\.us$/.test(row[id]||'')){invalid.push(row.join(' ').slice(0,60));continue}
+      if(seen.has(row[id])){repeated++;continue}
+      seen.add(row[id]);items.push({id:makeId(),name:row[name]||row[id],groupId:row[id],canSend:allowed>=0&&refused(row[allowed])?'Não':'Sim'});
+    }
+    return {items,invalid,vars:[],repeated};
+  }
+  const hasHeader=!rows[0].some(normalizePhone)&&(rows.length>1&&rows.slice(1,20).some(row=>row.some(normalizePhone))||headerMap(rows[0]).some(name=>/telefone|numero|phone|nome|celular/.test(name)));
+  const header=hasHeader?headerMap(rows[0]):[],data=hasHeader?rows.slice(1):rows,sample=data.slice(0,200);
+  const phones=column=>sample.filter(row=>normalizePhone(row[column])).length;
+  const best=list=>list.reduce((top,column)=>top<0||phones(column)>phones(top)?column:top,-1);
+  const named=columns.filter(column=>/^(fone|tel|mobile|zap)$|telefone|celular|whatsapp|phone|numero|number/.test(header[column]||''));
+  const byName=best(named),phoneAt=byName>=0&&phones(byName)?byName:best(columns);
+  const exact=header.findIndex(name=>['nome','name','nomecompleto','contato','cliente'].includes(name));
+  const nameAt=exact>=0?exact:hasHeader?header.findIndex((name,column)=>column!==phoneAt&&/nome|name/.test(name)):columns.find(column=>column!==phoneAt)??-1;
+  const consentAt=header.findIndex(name=>/^(consentimento|consent|optin|autorizacao|autorizou)$/.test(name));
+  const extras=columns.filter(column=>![phoneAt,nameAt,consentAt].includes(column)&&(!hasHeader||header[column])).map(column=>({column,key:hasHeader?varKey(rows[0][column]):`campo${column+1}`}));
+  const add=(number,name,values,consent)=>{
+    if(seen.has(number)){repeated++;return}
+    seen.add(number);for(const key of Object.keys(values))vars.set(key,true);
+    items.push({id:makeId(),number,name:name||NO_NAME,vars:values,consent});
+  };
+  for(const row of data){
+    const found=columns.filter(column=>normalizePhone(row[column]));
+    // sem cabeçalho e só com telefones na linha: cada um é um contato
+    if(!hasHeader&&found.length>1&&row.filter(Boolean).length===found.length){for(const column of found)add(normalizePhone(row[column]),'',{},true);continue}
+    const at=found.includes(phoneAt)?phoneAt:!hasHeader&&found.length?found[0]:-1;
+    if(at<0){invalid.push(row.filter(Boolean).join(' · ').slice(0,60));continue}
+    const name=at===phoneAt?row[nameAt]:row.find((cell,column)=>cell&&column!==at);
+    const values={};if(at===phoneAt)for(const {column,key} of extras)if(key&&row[column])values[key]=row[column];
+    add(normalizePhone(row[at]),String(name||'').slice(0,80),values,!(consentAt>=0&&refused(row[consentAt])));
+  }
+  return {items,invalid,vars:[...vars.keys()],repeated};
+}
+/** Uma linha por contato; cada linha pode usar um formato: só o número, vírgula, ponto e vírgula, tabulação ou espaço. */
+function pastedRows(text){
+  return String(text||'').split(/\r?\n/).filter(line=>line.trim()).map(line=>{
+    const delimiter=['\t',';',','].find(mark=>line.includes(mark));
+    if(delimiter)return line.split(delimiter).map(cell=>cell.trim().replace(/^"(.*)"$/,'$1'));
+    const pair=line.trim().match(/^(\+?[\d\s().-]{10,}?)\s+([^\d\s(].*)$/)||line.trim().match(/^(.*?[^\d\s(+])\s+(\+?[\d\s().-]{10,})$/);
+    return pair?pair.slice(1):[line.trim()];
+  });
+}
+/** Excel em português salva CSV em Windows-1252; "Texto Unicode" sai em UTF-16. */
+function decodeText(buffer){
+  const bytes=new Uint8Array(buffer);
+  if(bytes[0]===0xff&&bytes[1]===0xfe)return new TextDecoder('utf-16le').decode(bytes);
+  try{return new TextDecoder('utf-8',{fatal:true}).decode(bytes)}catch{return new TextDecoder('windows-1252').decode(bytes)}
+}
+async function readSpreadsheet(file, extension){
+  if(extension==='xlsx'||extension==='xls'){
+    const parser=window.XLSX;
+    if(!parser?.read||!parser?.utils?.sheet_to_json)throw new Error('O leitor de planilhas não foi carregado. Reinstale o aplicativo.');
+    let workbook;
+    try{workbook=parser.read(await file.arrayBuffer(),{type:'array',cellDates:false,cellText:true,cellFormula:false})}
+    catch(error){throw new Error(`Não foi possível abrir a planilha: ${error?.message||'arquivo inválido'}`)}
+    for(const name of workbook.SheetNames||[]){
+      const options={header:1,defval:'',blankrows:false},sheet=workbook.Sheets[name];
+      const shown=parser.utils.sheet_to_json(sheet,{...options,raw:false}),raw=parser.utils.sheet_to_json(sheet,{...options,raw:true});
+      // telefone em célula numérica aparece como 5,512E+12: nesse caso vale o número guardado
+      const rows=shown.map((row,y)=>row.map((cell,x)=>{const value=raw[y]?.[x];return Number.isInteger(value)&&value>=1e9?String(value):cell}));
+      if(rows.length)return rows;
+    }
+    throw new Error('A planilha está vazia.');
+  }
+  if(['csv','tsv','txt'].includes(extension))return csvRows(decodeText(await file.arrayBuffer()));
+  throw new Error('Formato não suportado. Use .xlsx, .xls, .csv ou .txt.');
+}
+async function importList(type,file){
+  try{
+    if(file.size>20*1024*1024)throw new Error('A planilha deve ter até 20 MB.');
+    const rows=await readSpreadsheet(file,file.name.split('.').pop().toLowerCase());
+    previewImport(type,readRows(rows,type),file.name);
+  }catch(error){showToast(error.message||'Não foi possível ler a planilha.')}
+}
+function openPasteContacts(text=''){
+  const read=()=>readRows(pastedRows($('#pasteText').value),'chat');
+  showModal({title:'Colar lista de contatos',body:`<p class="modal-copy">Um contato por linha. Aceita <b>5511999999999</b>, <b>5511999999999, João</b>, <b>5511999999999; João</b> ou colunas copiadas do Excel.</p><textarea class="textarea paste-box" id="pasteText" placeholder="5511999999999, João&#10;5511988887777; Maria&#10;5511977776666" aria-label="Lista de contatos">${esc(text)}</textarea><p class="meta" id="pasteCount" role="status"></p>`,actions:[{label:'Conferir lista',primary:true,run:()=>{
+    const result=read();
+    if(!result.items.length){$('#pasteCount').textContent='Nenhum telefone válido encontrado no texto.';return false}
+    previewImport('chat',result,'Lista colada');return false;
+  }}]});
+  const count=()=>{const {items,invalid}=read();$('#pasteCount').textContent=$('#pasteText').value.trim()?`${items.length} contato(s) reconhecido(s)${invalid.length?` · ${invalid.length} linha(s) sem telefone válido`:''}`:''};
+  $('#pasteText').addEventListener('input',count);count();
+}
+/** Nada é gravado antes desta conferência. Quem já existe é atualizado, não duplicado. */
+function previewImport(type,result,source){
+  const isChat=type==='chat',key=isChat?'number':'groupId',campaign=AppStore.campaign(type),known=new Map(campaign.items.map(item=>[item[key],item]));
+  const fresh=result.items.filter(item=>!known.has(item[key])),existing=result.items.filter(item=>known.has(item[key])),noun=isChat?'contato(s)':'grupo(s)';
+  if(!result.items.length){showToast(result.invalid.length?`Nenhum ${isChat?'telefone':'ID de grupo'} válido em ${result.invalid.length} linha(s). Primeira: “${result.invalid[0]}”`:'O arquivo não tem dados.');return}
+  const off=result.items.filter(item=>isChat?item.consent===false:item.canSend==='Não').length;
+  const facts=[existing.length&&`${existing.length} já cadastrado(s): os dados serão atualizados`,result.repeated&&`${result.repeated} repetido(s) no arquivo: ignorado(s)`,result.invalid.length&&`${result.invalid.length} linha(s) sem ${isChat?'telefone':'ID de grupo'} válido: ${result.invalid.slice(0,3).map(text=>`“${esc(text)}”`).join(', ')}${result.invalid.length>3?'…':''}`,result.vars.length&&`Variáveis para a mensagem: ${result.vars.map(name=>`<b>{${esc(name)}}</b>`).join(', ')}`,off&&`${off} marcado(s) como “não” na planilha: entram sem seleção`].filter(Boolean);
+  const shown=result.items.slice(0,8);
+  showModal({title:'Conferir importação',body:`<p class="modal-copy">${esc(source)}</p><div class="count-big" id="importCount">${result.items.length} <small>${noun} no total · ${fresh.length} novo(s)</small></div>${facts.length?`<ul class="preview-list">${facts.map(text=>`<li>${text}</li>`).join('')}</ul>`:''}<div class="table-wrap" style="margin-top:11px;max-height:230px">${shown.map(item=>`<div class="data-row" style="grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)"><span>${esc(isChat?displayPhone(item.number):item.name)}</span><span>${esc(isChat?[item.name,...Object.values(item.vars)].join(' · '):item.groupId)}</span></div>`).join('')}${result.items.length>shown.length?`<div class="empty" style="padding:9px">e mais ${result.items.length-shown.length}</div>`:''}</div>`,actions:[{label:'Cancelar',run:()=>true},{label:`Salvar ${result.items.length}`,primary:true,run:()=>{
+    const selected=new Set(campaign.selected),pick=(item,allowed)=>allowed?selected.add(item.id):selected.delete(item.id);
+    for(const item of existing){
+      const old=known.get(item[key]);
+      if(isChat){if(item.name!==NO_NAME)old.name=item.name;old.vars={...old.vars,...item.vars};if(!item.consent)old.consent=false;pick(old,old.consent!==false)}
+      else{old.name=item.name;old.canSend=item.canSend;pick(old,item.canSend==='Sim')}
+    }
+    for(const item of fresh){campaign.items.push(item);pick(item,isChat?item.consent:item.canSend==='Sim')}
+    campaign.selected=[...selected];
+    AppStore.save();closeModal();renderCurrent();showToast(`${result.items.length} ${noun} salvos.`);return true;
+  }}]});
+}
+function safeArchiveEntryName(value){
+  const name=String(value||'');
+  if(!name.startsWith('anexos/')||name.includes('..')||name.includes('\\')||name.includes(':')||name.slice(7).includes('/'))return '';
+  return name;
+}
+function inspectWasmsgZip(buffer){
+  const bytes=new Uint8Array(buffer),view=new DataView(buffer);let eocd=-1;
+  for(let i=bytes.length-22;i>=Math.max(0,bytes.length-65558);i--){if(view.getUint32(i,true)===0x06054b50){eocd=i;break}}
+  if(eocd<0)throw new Error('O .wasmsg não é um arquivo ZIP válido.');
+  const count=view.getUint16(eocd+10,true),centralSize=view.getUint32(eocd+12,true),centralOffset=view.getUint32(eocd+16,true);
+  if(count>150||centralOffset+centralSize>bytes.length)throw new Error('O .wasmsg excede os limites suportados pelo aplicativo.');
+  let offset=centralOffset,totalUnpacked=0;
+  for(let i=0;i<count;i++){
+    if(view.getUint32(offset,true)!==0x02014b50)throw new Error('Índice do arquivo .wasmsg inválido.');
+    const packed=view.getUint32(offset+20,true),unpacked=view.getUint32(offset+24,true),nameLength=view.getUint16(offset+28,true),extraLength=view.getUint16(offset+30,true),commentLength=view.getUint16(offset+32,true);
+    const name=new TextDecoder().decode(bytes.slice(offset+46,offset+46+nameLength));
+    if(name.startsWith('/')||name.split('/').includes('..')||name.includes('\\')||name.includes(':'))throw new Error('O .wasmsg contém um caminho de arquivo inválido.');
+    if(unpacked>15*1024*1024)throw new Error('Um anexo do .wasmsg excede 15 MB.');
+    totalUnpacked+=unpacked;if(totalUnpacked>20*1024*1024)throw new Error('O tamanho total do .wasmsg excede 20 MB.');
+    if(packed>buffer.byteLength)throw new Error('O .wasmsg contém uma entrada inválida.');
+    offset+=46+nameLength+extraLength+commentLength;
+  }
+  if(!window.fflate?.unzipSync)throw new Error('O leitor ZIP offline não foi carregado. Rode npm run cap:sync e tente novamente.');
+  return window.fflate.unzipSync(bytes);
+}
+function archiveFileName(value){
+  const clean=String(value||'anexo').split(/[\\/]/).pop().replace(/[^\p{L}\p{N}._ -]/gu,'_').trim().slice(0,100);
+  return clean||'anexo';
+}
+function dataUrlBytes(dataUrl){
+  const match=String(dataUrl||'').match(/^data:([^;,]+)?;base64,([A-Za-z0-9+/=\r\n]+)$/);
+  if(!match)throw new Error('O anexo salvo não está em um formato válido.');
+  const binary=atob(match[2].replace(/\s/g,'')),bytes=new Uint8Array(binary.length);
+  for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+  if(bytes.length>15*1024*1024)throw new Error('O anexo deve ter até 15 MB.');
+  return {bytes,mime:match[1]||'application/octet-stream'};
+}
+function bytesDataUrl(bytes,mime){
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||''));reader.onerror=()=>reject(new Error('Não foi possível restaurar o anexo do .wasmsg.'));
+    reader.readAsDataURL(new Blob([bytes],{type:mime||'application/octet-stream'}));
+  });
+}
+function mimeFromFileName(name){
+  const ext=String(name||'').split('.').pop().toLowerCase();
+  return ({png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',webp:'image/webp',mp4:'video/mp4',mov:'video/quicktime',webm:'video/webm',mp3:'audio/mpeg',m4a:'audio/mp4',ogg:'audio/ogg',opus:'audio/ogg',wav:'audio/wav',pdf:'application/pdf',txt:'text/plain',doc:'application/msword',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xls:'application/vnd.ms-excel',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})[ext]||'application/octet-stream';
+}
+function normalizeWasmsgMessages(list){
+  return Array.from({length:5},(_,index)=>{const msg=list?.[index]||{};return {text:String(msg.text??msg.Message??msg.message??''),poll:{question:String(msg.poll?.question??msg.poll?.q??''),options:Array.isArray(msg.poll?.options)?msg.poll.options.slice(0,12).map(o=>({text:String(o.text??o.t??o??''),checked:!!(o.checked??o.c)})):Array.isArray(msg.poll?.opts)?msg.poll.opts.slice(0,12).map(o=>({text:String(o.text??o.t??o??''),checked:!!(o.checked??o.c)})):[]}}});
+}
+async function exportWasmsg(type){
+  try{
+    const campaign=AppStore.campaign(type),zip=window.fflate;
+    if(!zip?.zipSync||!zip?.strToU8)throw new Error('O criador ZIP offline não foi carregado. Rode npm run cap:sync e tente novamente.');
+    const messages=campaign.messages.map(message=>({text:String(message.text||''),poll:{question:String(message.poll?.question||''),options:(message.poll?.options||[]).filter(option=>option.text.trim()).map(option=>option.text)}}));
+    const attachment=campaign.attachment?.dataUrl?dataUrlBytes(campaign.attachment.dataUrl):null;
+    const populated=messages.map((message,index)=>({message,index})).filter(({message,index})=>message.text.trim()||message.poll.question.trim()||index===campaign.activeMessage&&attachment);
+    if(!populated.length&&!attachment)throw new Error('Escreva uma mensagem ou adicione um anexo antes de salvar.');
+    if(attachment&&!populated.some(item=>item.index===campaign.activeMessage))populated.unshift({message:messages[campaign.activeMessage]||messages[0],index:campaign.activeMessage});
+    const chosenIndex=attachment?(populated.some(item=>item.index===campaign.activeMessage)?campaign.activeMessage:populated[0].index):-1;
+    const archive={},desktopMessages=[];
+    for(const {message,index} of populated){
+      const files=[];
+      if(attachment&&index===chosenIndex){
+        const fileName=archiveFileName(campaign.attachment.name||'anexo');
+        const entryName='anexos/'+(populated.length===1?'000_':'m'+(index+1)+'_000_')+fileName;
+        archive[entryName]=attachment.bytes;
+        files.push({type:'media',filePath:entryName,fileName,Caption:String(campaign.attachment.caption||''),attachWithMainMessage:true});
+      }
+      desktopMessages.push({Index:index,Message:message.text,Files:files,Poll:message.poll});
+    }
+    const single=desktopMessages.length===1,manifest={Version:single?1:2,MobileCampaign:{mode:type,activeMessage:campaign.activeMessage,messages,delays:campaign.delays,attachment:attachment?{type:campaign.attachment.type,name:campaign.attachment.name,mime:campaign.attachment.mime||attachment.mime,caption:campaign.attachment.caption||'',filePath:archiveFileName(campaign.attachment.name||'anexo')}:null}};
+    if(single){manifest.Message=desktopMessages[0].Message;manifest.Files=desktopMessages[0].Files;}
+    else manifest.Messages=desktopMessages;
+    archive['mensagem.json']=zip.strToU8(JSON.stringify(manifest,null,2));
+    const bytes=zip.zipSync(archive,{level:6});
+    const where=await saveFile('was_mobile_'+type+'_'+new Date().toISOString().slice(0,10)+'.wasmsg',new Blob([bytes],{type:'application/zip'}),'application/zip');
+    showToast(`Modelo .wasmsg compatível com o Desktop salvo em ${where}.`);
+  }catch(error){showToast(error.message||'Não foi possível exportar o .wasmsg.')}
+}
+async function importWasmsg(type,file){
+  try{
+    if(file.size>20*1024*1024)throw new Error('O .wasmsg deve ter até 20 MB no aplicativo mobile.');
+    const buffer=await file.arrayBuffer(),header=new Uint8Array(buffer,0,Math.min(4,buffer.byteLength));
+    let data,entries=null;
+    if(header[0]===0x50&&header[1]===0x4b){
+      entries=inspectWasmsgZip(buffer);
+      const manifest=entries['mensagem.json'];if(!manifest)throw new Error('O .wasmsg não contém mensagem.json.');
+      data=JSON.parse(new TextDecoder().decode(manifest));
+    }else data=JSON.parse(new TextDecoder().decode(buffer));
+    const campaign=AppStore.campaign(type);
+    if(data.format==='wasmsg'||data.campaign){
+      const source=data.campaign||data;
+      if(!Array.isArray(source.messages)||source.messages.length<1)throw new Error('Arquivo .wasmsg inválido.');
+      campaign.messages=normalizeWasmsgMessages(source.messages);
+      campaign.attachment={...campaign.attachment,...(source.attachment||{}),dataUrl:String(source.attachment?.dataUrl||'')};
+      campaign.delays={...campaign.delays,...(source.delays||{})};
+      const list=data.recipients||source.recipients||data[type==='chat'?'contacts':'groups'];
+      if(Array.isArray(list)){campaign.items=list.map(item=>normalizeItem(type,type==='chat'?{id:makeId(),number:String(item.number||item.num||''),name:String(item.name||''),vars:item.vars}:{id:makeId(),name:String(item.name||''),groupId:String(item.groupId||item.gid||''),canSend:String(item.canSend||item.can||'')}));campaign.selected=campaign.items.map(item=>item.id)}
+    }else{
+      const mobile=data.MobileCampaign||data.mobileCampaign||null;
+      if(mobile&&Array.isArray(mobile.messages))campaign.messages=normalizeWasmsgMessages(mobile.messages);
+      else if(Number(data.Version||data.version)===2&&Array.isArray(data.Messages||data.messages)){
+        const list=data.Messages||data.messages;campaign.messages=Array.from({length:5},()=>({text:'',poll:{question:'',options:[]}}));
+        for(const item of list){const index=Number(item.Index??item.index);if(Number.isInteger(index)&&index>=0&&index<5)campaign.messages[index]=normalizeWasmsgMessages([item])[0]}
+      }else if(Number(data.Version||data.version)===1){campaign.messages=Array.from({length:5},()=>({text:'',poll:{question:'',options:[]}}));campaign.messages[campaign.activeMessage]={text:String(data.Message||data.message||''),poll:{question:'',options:[]}}}
+      else throw new Error('Versão de .wasmsg não suportada.');
+      campaign.delays={...campaign.delays,...(mobile?.delays||data.delays||{})};
+      const mobileAttachment=mobile?.attachment||data.attachment||null;
+      const fileRecords=Number(data.Version||data.version)===1?(data.Files||data.files||[]):(data.Messages||data.messages||[]).flatMap(item=>item.Files||item.files||[]);
+      for(const item of fileRecords){const pathValue=String(item?.filePath||item?.FilePath||'');if(pathValue&&!safeArchiveEntryName(pathValue))throw new Error('O .wasmsg contém um caminho de anexo inválido.')}
+      let archivePath=safeArchiveEntryName(mobileAttachment?.filePath||'');
+      const fileRecord=fileRecords.find(item=>safeArchiveEntryName(item.filePath||item.FilePath));
+      if(!archivePath&&fileRecord)archivePath=safeArchiveEntryName(fileRecord.filePath||fileRecord.FilePath);
+      if(archivePath&&entries?.[archivePath]){
+        const bytes=entries[archivePath],name=archiveFileName(mobileAttachment?.name||fileRecord?.fileName||fileRecord?.FileName||archivePath.split('/').pop().replace(/^m\d+_\d+_/,'')),mime=String(mobileAttachment?.mime||mimeFromFileName(name));
+        const dataUrl=await bytesDataUrl(bytes,mime);
+        campaign.attachment={type:String(mobileAttachment?.type||(mime.startsWith('audio/')?'audio':mime.startsWith('image/')||mime.startsWith('video/')?'image':'doc')),name,mime,caption:String(mobileAttachment?.caption||fileRecord?.Caption||''),dataUrl};
+      }else if(mobileAttachment?.dataUrl){campaign.attachment={...campaign.attachment,...mobileAttachment,dataUrl:String(mobileAttachment.dataUrl)}}
+      else campaign.attachment={...campaign.attachment,type:'image',name:'',mime:'',caption:'',dataUrl:''};
+    }
+    campaign.activeMessage=Number.isInteger(Number(data.MobileCampaign?.activeMessage))?Math.max(0,Math.min(4,Number(data.MobileCampaign.activeMessage))):0;
+    AppStore.save();Router.go(type);showToast('Campanha carregada do .wasmsg. O mobile mantém um anexo por campanha.');
+  }catch(error){showToast(error.message||'Arquivo .wasmsg inválido.')}
+}
+function exportBackup(){
+  const data=clone(AppStore.value);data.accounts=[];data.job=null;
+  for(const campaign of [...Object.values(data.campaigns),...data.scheduled.map(item=>item.campaign)])if(campaign?.attachment)campaign.attachment.dataUrl='';
+  void saveWithToast('Backup',`was_mobile_backup_${nowLocalInput(0).replace(/[T:]/g,'-')}.json`,JSON.stringify({app:APP_NAME,format:'was-backup',version:2,exportedAt:new Date().toISOString(),data},null,2),'application/json');
+}
+async function importBackup(file){
+  try{
+    let backup;try{backup=JSON.parse(await file.text())}catch{throw new Error('O arquivo não é um JSON válido.')}
+    if(backup?.format!=='was-backup'||!backup.data?.campaigns)throw new Error('Este JSON não é um backup do Was a Sender Mobile.');
+    const before=AppStore.value,{screen,accounts,job}=before;
+    AppStore.value={...AppStore.hydrate(backup.data),screen,accounts,job};AppStore.save();renderCurrent();
+    showToast(`Backup restaurado: ${AppStore.campaign('chat').items.length} contatos e ${AppStore.campaign('groups').items.length} grupos.`,'Desfazer',()=>{AppStore.value=before;AppStore.save();renderCurrent()});
+  }catch(error){showToast(error.message||'Não foi possível restaurar o backup.')}
+}
+/** Relatório para o suporte: junta o que o worker registrou com o último erro visto pelo app. */
+async function copyWorkerError(){
+  let remote=null,offline='';
+  try{remote=await WorkerService.logs()}catch(error){offline=error.message}
+  const last=WorkerLog.last(),worker=remote?.last_error,job=AppStore.value.job?.snapshot?.last_error;
+  if(!last&&!worker&&!job&&!offline){showToast('Nenhum erro do worker registrado.');return}
+  const line=entry=>`${entry.at} · ${entry.event}${entry.http?` · HTTP ${entry.http}`:''}${entry.code?` · código ${entry.code}`:''} · ${entry.message}`;
+  const text=[
+    `${APP_NAME} · diagnóstico de ${new Date().toISOString()}`,
+    `Worker: ${ConfigService.read().workerBaseUrl}${remote?` · versão ${remote.version||'?'}`:` · ${offline}`}`,
+    last&&`Último erro no app: ${last.at} · ${last.method} ${last.path} · ${last.message}`,
+    worker&&`Último erro no worker: ${line(worker)}`,
+    job&&`Última falha da campanha: HTTP ${job.http} · ${job.error}`,
+    remote?.logs?.length&&`Registro recente:\n${remote.logs.slice(-15).map(line).join('\n')}`
+  ].filter(Boolean).join('\n');
+  showToast(await copyText(text)?'Erro copiado com os detalhes do worker.':'Não foi possível copiar neste aparelho.');
+}
+function insertAtCursor(textarea,insert,before='',after=''){
+  if(!textarea)return;const start=textarea.selectionStart??textarea.value.length,end=textarea.selectionEnd??start,selected=textarea.value.slice(start,end)||'texto';
+  textarea.setRangeText(before+insert+after,start,end,'end');textarea.focus();textarea.dispatchEvent(new Event('input',{bubbles:true}));
+}
+
+/* ========= Modals, sheets and toasts ========= */
+let modalActions=[],toastTimer=null,toastActionFn=null,expireTimer=null;
+function showModal({title,body,actions=[]}){
+  modalActions=actions;
+  $('#modalLayer').innerHTML=`<section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><div class="modal-head"><h2 id="modalTitle">${esc(title)}</h2><button class="modal-close" type="button" data-action="modal-close" aria-label="Fechar">${icon('x',18)}</button></div>${body}<div class="modal-actions">${actions.map((action,index)=>`<button class="action-btn ${action.primary?'primary':''}" type="button" data-modal-index="${index}" ${action.primary?'data-modal-primary':''}>${esc(action.label)}</button>`).join('')||'<button class="action-btn" type="button" data-action="modal-close">Fechar</button>'}</div></section>`;
+  $('#modalLayer').classList.add('open');$('#modalLayer').setAttribute('aria-hidden','false');
+  hydrateIcons($('#modalLayer'));setTimeout(()=>$('#modalLayer input:not([type=checkbox]),#modalLayer button')?.focus({preventScroll:true}),30);
+}
+function closeModal(){const layer=$('#modalLayer');layer.classList.remove('open');layer.setAttribute('aria-hidden','true');layer.innerHTML='';modalActions=[]}
+function showToast(message,actionLabel='',action=null){
+  const toast=$('#toast');$('#toastText').textContent=String(message||'');const button=$('#toastAction');toastActionFn=action;
+  button.hidden=!actionLabel;button.textContent=actionLabel||'';toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('show'),Math.max(actionLabel?6000:2500,String(message||'').length*60));
+}
+function closeSheet(){const layer=$('#sheetLayer');layer.classList.remove('open');layer.setAttribute('aria-hidden','true')}
+function openQuickMenu(){showModal({title:'Acesso rápido',body:'<div class="shortcut-grid"><button class="shortcut" data-route="accounts">Contas WhatsApp</button><button class="shortcut" data-route="automation">Agendamentos</button><button class="shortcut" data-route="support">Suporte e .wasmsg</button><button class="shortcut" data-route="about">Sobre</button></div>',actions:[{label:'Concluir',run:()=>true}]})}
+
+function openAddGroup(){showModal({title:'Adicionar grupo',body:'<div class="form-group"><label class="label" for="newGroupName">Nome do grupo</label><input class="input" id="newGroupName" maxlength="100" placeholder="Nome do grupo"></div><div class="form-group"><label class="label" for="newGroupId">ID do Grupo</label><input class="input" id="newGroupId" placeholder="ID fornecido pelo WhatsApp e terminado em @g.us"></div><div class="error-text" id="newGroupError"></div>',actions:[{label:'Adicionar grupo',primary:true,run:()=>{const name=$('#newGroupName').value.trim(),groupId=$('#newGroupId').value.trim();if(!name||!/^\d{5,30}(?:-[\d-]+)?@g\.us$/.test(groupId)){$('#newGroupError').textContent='Informe o nome e um ID de grupo válido terminado em @g.us.';return false}const campaign=AppStore.campaign('groups'),item={id:makeId(),name,groupId,canSend:'Sim'};campaign.items.push(item);campaign.selected.push(item.id);AppStore.save();closeModal();renderCurrent();showToast('Grupo adicionado.');return true}}]})}
+function openLicenseRenewal(){
+  const current=LicenseService.read();
+  showModal({title:'Trocar / renovar licença',body:`<p class="modal-copy">${current.active?`Licença ativa até ${datePt(current.record.exp)} · ${current.days} dias restantes.`:'Não há licença ativa neste aparelho.'}</p><label class="label" for="renewKey">Nova chave</label><input class="input" id="renewKey" autocomplete="off" autocapitalize="characters" maxlength="24" placeholder="WAS1-XXXX-XXXX-XXXX-XXXX"><p class="error-text" id="renewError"></p>`,actions:[{label:'Ativar nova chave',primary:true,run:async()=>{const button=$('[data-modal-primary]');try{if(button){button.disabled=true;button.textContent='Validando…'}await LicenseService.activate($('#renewKey').value);closeModal();renderCurrent();scheduleLicenseExpiry();showToast('Licença ativada.')}catch(error){$('#renewError').textContent=error.message;if(button){button.disabled=false;button.textContent='Ativar nova chave'}return false}return true}},{label:'Voltar',run:()=>true}]});
+  const input=$('#renewKey');input?.addEventListener('input',()=>{input.value=normalizeLicenseKey(input.value);$('#renewError').textContent=''});
+}
+function openScheduleFromAction(){renderScheduleModal(null,AppStore.value.screen==='groups'?'groups':'chat')}
+function openConfirmClearCampaign(){
+  const type=AppStore.value.screen,cmp=AppStore.campaign(type),old=clone(cmp);
+  showModal({title:'Limpar conteúdo da campanha?',body:'<p class="modal-copy">Mensagens, enquete, anexo e cadência voltarão ao padrão. A lista de contatos/grupos não será apagada.</p>',actions:[{label:'Limpar campanha',primary:true,run:()=>{const fresh=makeCampaign(type);fresh.items=cmp.items;fresh.selected=cmp.selected;AppStore.value.campaigns[type]=fresh;AppStore.save();closeModal();renderCurrent();showToast('Conteúdo da campanha limpo.','Desfazer',()=>{AppStore.value.campaigns[type]=old;AppStore.save();renderCurrent()});return true}},{label:'Cancelar',run:()=>true}]});
+}
+
+/* ========= Interactions ========= */
+function openDrawer(){const layer=$('#drawerLayer');layer.classList.add('open');layer.setAttribute('aria-hidden','false')}
+function closeDrawer(){const layer=$('#drawerLayer');layer.classList.remove('open');layer.setAttribute('aria-hidden','true')}
+function routeFromDrawer(route){closeDrawer();Router.go(route)}
+function isLocalHttpHost(hostname){
+  const host=String(hostname||'').toLowerCase().replace(/^\[|\]$/g,'');
+  if(['localhost','127.0.0.1','::1','10.0.2.2','10.0.3.2'].includes(host)||host.endsWith('.localhost')||host.endsWith('.local'))return true;
+  const octets=host.split('.').map(Number);
+  if(octets.length!==4||octets.some(value=>!Number.isInteger(value)||value<0||value>255))return false;
+  const [a,b]=octets;
+  return a===10||(a===172&&b>=16&&b<=31)||(a===192&&b===168)||(a===169&&b===254)||a===127;
+}
+function saveConfigForm({silent=false}={}){
+  const workerUrl=$('#workerUrl').value.trim(),licenseUrl=$('#licenseUrl').value.trim(),workerToken=$('#workerToken').value.trim();
+  try{
+    if(workerUrl){const u=new URL(workerUrl);if(!['https:','http:'].includes(u.protocol)||u.username||u.password)throw new Error('Informe uma URL HTTP ou HTTPS válida para o worker.');if(u.protocol==='http:'&&!isLocalHttpHost(u.hostname))throw new Error('HTTP só é permitido para localhost, emulador ou IP privado; use HTTPS para outros hosts.')}
+    if(licenseUrl){const u=new URL(licenseUrl);if(!['https:','http:'].includes(u.protocol)||u.username||u.password)throw new Error('Informe uma URL HTTP ou HTTPS válida para licença.');if(u.protocol==='http:'&&!isLocalHttpHost(u.hostname))throw new Error('A validação de licença deve usar HTTPS fora da rede local.')}
+  }catch(error){showToast(error.message||'Confira o endereço informado.');return false}
+  ConfigService.save({workerBaseUrl:workerUrl,licenseEndpoint:licenseUrl,workerToken});
+  showWorkerStatus(workerUrl?'Worker salvo · ainda não testado':'Worker não configurado',false);
+  if(!silent)showToast('Conexões salvas neste aparelho.');
+  return true;
+}
+function showWorkerStatus(message,connected=false){
+  const row=$('#workerConnectionStatus');if(!row)return;
+  const dot=row.querySelector('.status-dot'),text=row.querySelector('span:last-child');
+  if(dot)dot.className='status-dot '+(connected?'live':'off');if(text)text.textContent=message;
+}
+async function testWorkerConnection(){
+  if(!saveConfigForm({silent:true}))return;
+  const button=$('[data-action="worker-test"]');if(button){button.disabled=true;button.textContent='Testando…'}
+  showWorkerStatus('Consultando GET /session/status…',false);
+  try{
+    const status=await SessionService.sync(),label=String(status.status||'desconhecido').toLowerCase();
+    showWorkerStatus(`Worker respondeu · sessão: ${SessionService.statusLabels[label]||label}`,true);
+    showToast('Conexão com o worker confirmada.');
+  }catch(error){showWorkerStatus(error.message||'Não foi possível conectar ao worker.',false);showToast(error.message||'Não foi possível conectar ao worker.')}
+  finally{if(button){button.disabled=false;button.innerHTML=`${icon('repeat',15)}Testar conexão`;hydrateIcons(button)}}
+}
+async function pairGenerate(phoneValue){
+  const button=$('#pairSubmit'),fault=text=>{const target=$('#pairError');if(target)target.textContent=text};
+  fault('');if(button){button.disabled=true;button.textContent='Gerando…'}
+  try{await SessionService.generateCode(phoneValue);renderAccountList()}
+  catch(error){fault(error.message||'Não foi possível gerar o código.')}
+  finally{if(button){button.disabled=false;button.innerHTML=`${icon('key',15)}Gerar código`}}
+}
+async function extractGroups(){
+  const button=$('[data-action="extract-groups"]');if(button)button.disabled=true;
+  try{
+    const response=await WorkerService.extractGroups(),items=Array.isArray(response.groups)?response.groups:[],campaign=AppStore.campaign('groups');
+    const known=new Set(campaign.items.map(item=>item.groupId));let added=0;
+    for(const item of items){if(!item.name||!item.id||known.has(item.id))continue;known.add(item.id);const record={id:makeId(),name:String(item.name),groupId:String(item.id),canSend:item.can_send===false?'Não':'Sim'};campaign.items.push(record);campaign.selected.push(record.id);added++}
+    AppStore.save();renderCurrent();showToast(added?`${added} grupo(s) recebidos do worker.`:'Nenhum grupo novo retornado pelo worker.');
+  }catch(error){if(button)button.disabled=false;showToast(error.message||'Não foi possível acessar a lista de grupos.')}
+}
+async function handleToolRun(id){
+  const tool=TOOLS.find(item=>item.id===id);if(!tool)return;
+  if(id==='a5'){downloadContacts();closeSheet();return}
+  if(id==='l5'){closeSheet();Router.go('automation');return}
+  try{const result=await WorkerService.runTool(id,{app:APP_NAME});closeSheet();showToast(String(result.message||`${tool.action} enviado ao worker.`))}
+  catch(error){showToast(error.message||'Conecte o worker antes de usar esta ferramenta.')}
+}
+async function syncSchedule(item){
+  if(!LicenseService.read().active){renderLicenseGate();return false}
+  if(!item.campaign){item.status='Pendente de sincronização';AppStore.save();renderCurrent();return false}
+  item.status='Sincronizando';item.syncError='';AppStore.save();renderCurrent();
+  try{
+    const payload=CampaignService.payload(item.type,item.campaign,item.when);payload.name=item.name;payload.schedule_id=item.id;
+    const result=item.workerScheduleId?await WorkerService.updateSchedule(item.workerScheduleId,payload):await WorkerService.createSchedule(payload);
+    item.workerScheduleId=String(result.schedule_id||result.id||item.workerScheduleId||item.id);item.status='Agendada no worker';item.workerStatus=String(result.status||'scheduled');
+    AppStore.save();renderCurrent();return true;
+  }catch(error){item.status='Pendente de sincronização';item.syncError=String(error.message||'Falha de conexão').slice(0,300);AppStore.save();renderCurrent();return false}
+}
+async function runScheduled(id){
+  const item=AppStore.value.scheduled.find(schedule=>schedule.id===id);if(!item)return;
+  if(!LicenseService.read().active){renderLicenseGate();return}
+  item.status='Enviando ao worker';item.syncError='';AppStore.save();renderCurrent();
+  try{
+    const result=item.workerScheduleId?await WorkerService.runSchedule(item.workerScheduleId):await WorkerService.startCampaign(CampaignService.payload(item.type,item.campaign,null));
+    item.status='Enviada agora';AppStore.save();renderCurrent();
+    JobMonitor.attach(item.type,{status:'queued',total:item.count,...result});
+  }catch(error){item.status=item.workerScheduleId?'Agendada no worker':'Pendente de sincronização';item.syncError=String(error.message||'');AppStore.save();renderCurrent();JobMonitor.fail(error)}
+}
+async function scheduleDuplicate(id){
+  const original=AppStore.value.scheduled.find(item=>item.id===id);if(!original)return;
+  const copy=clone(original);copy.id=makeId();copy.name=original.name+' (cópia)';copy.status='Local · worker não conectado';copy.workerScheduleId='';copy.workerJobId='';
+  AppStore.value.scheduled.unshift(copy);AppStore.save();renderCurrent();
+  const synced=await syncSchedule(copy);showToast(synced?'Agendamento duplicado e sincronizado.':'Agendamento duplicado localmente.');
+}
+function scheduleEdit(id){const item=AppStore.value.scheduled.find(schedule=>schedule.id===id);if(item)renderScheduleModal(item,item.type||'chat')}
+async function openBrowser(urlValue){
+  let url;try{url=new URL(urlValue||'https://www.google.com');if(!['https:','http:'].includes(url.protocol))throw 0}catch{showToast('Informe um endereço HTTP ou HTTPS válido.');return}
+  try{const browser=window.Capacitor?.Plugins?.Browser;if(browser?.open){await browser.open({url:url.toString()});return}}catch{}
+  const opened=window.open(url.toString(),'_blank','noopener,noreferrer');if(!opened)showToast('O navegador do aparelho bloqueou a nova janela.');
+}
+
+/* Click delegation */
+document.addEventListener('click',async event=>{
+  const routeButton=event.target.closest('[data-route]');if(routeButton){routeFromDrawer(routeButton.dataset.route);return}
+  const navButton=event.target.closest('[data-nav]');if(navButton){
+    const tab=navButton.dataset.nav;
+    if(tab==='envios'){const current=AppStore.value.screen;Router.go(current==='chat'?'groups':current==='groups'?'chat':AppStore.value.lastSend||'chat')}
+    else if(tab==='contatos')Router.go('contacts');else if(tab==='ferramentas')Router.go('tools');else if(tab==='automacao')Router.go('automation');else Router.go('settings');return;
+  }
+  const modalIndex=event.target.closest('[data-modal-index]');if(modalIndex){const action=modalActions[Number(modalIndex.dataset.modalIndex)];if(action?.run){const result=await action.run();if(result!==false)closeModal()}return}
+  const action=event.target.closest('[data-action]');if(!action)return;
+  const name=action.dataset.action;
+  switch(name){
+    case 'drawer-open':openDrawer();break;
+    case 'quick-menu':openQuickMenu();break;
+    case 'modal-close':closeModal();break;
+    case 'sheet-close':closeSheet();break;
+    case 'renew-license':closeDrawer();openLicenseRenewal();break;
+    case 'back':Router.back();break;
+    case 'jump':{const target=$('#'+action.dataset.target);target?.scrollIntoView({behavior:'smooth',block:'start'});break}
+    case 'choose-import':$('#file-'+action.dataset.type)?.click();break;
+    case 'add-contact':openAddContact();break;
+    case 'paste-contacts':openPasteContacts();break;
+    case 'add-group':openAddGroup();break;
+    case 'add-country-code':applyDdi();break;
+    case 'remove-duplicates':removeDuplicates();break;
+    case 'clear-list':clearList(action.dataset.type||'chat');break;
+    case 'download-template':downloadTemplate(action.dataset.type||'chat');break;
+    case 'download-contacts':downloadContacts();break;
+    case 'worker-local-shortcut':{const input=$('#workerUrl');if(input)input.value='http://127.0.0.1:3000';break}
+    case 'worker-test':await testWorkerConnection();break;
+    case 'campaign-pause':case 'campaign-resume':case 'campaign-stop':action.disabled=true;await JobMonitor.control(action.dataset.action.slice(9));break;
+    case 'job-close':JobMonitor.close();break;
+    case 'job-retry':JobMonitor.selectRetry();break;
+    case 'copy-worker-error':await copyWorkerError();break;
+    case 'clear-attachment':{const attachment=AppStore.campaign(action.dataset.kind).attachment;attachment.name=attachment.dataUrl=attachment.mime='';AppStore.save();renderCurrent();showToast('Anexo removido.');break}
+    case 'go-accounts':Router.go('accounts');break;
+    case 'go-settings':Router.go('settings');break;
+    case 'extract-groups':await extractGroups();break;
+    case 'message-tab':{const campaign=AppStore.campaign(action.dataset.kind);campaign.activeMessage=Number(action.dataset.index);AppStore.save();renderCurrent();break}
+    case 'format':{const campaign=AppStore.campaign(action.dataset.kind),ta=$(`#message-${action.dataset.kind}`),fmt=action.dataset.format,mark=fmt==='bold'?'*':fmt==='italic'?'_':'~';insertAtCursor(ta,ta?.value.slice(ta.selectionStart,ta.selectionEnd)||'texto',mark,mark);break}
+    case 'variables':showModal({title:'Inserir variável',body:`<div class="shortcut-grid">${[['{nome}','Nome'],['{numero}','Número'],['{data}','Data'],['{hora}','Hora'],['{saudacao}','Saudação'],...[...new Set(AppStore.campaign(action.dataset.kind).items.flatMap(item=>Object.keys(item.vars||{})))].map(name=>[`{${name}}`,'Planilha']),...(action.dataset.kind==='groups'?[['{grupo}','Grupo']]:[])].map(([value,label])=>`<button class="shortcut" data-insert-variable="${esc(value)}" data-kind="${action.dataset.kind}">${esc(value)} · ${label}</button>`).join('')}</div>`,actions:[{label:'Voltar',run:()=>true}]});break;
+    case 'markers':showModal({title:'Marcadores',body:`<div class="shortcut-grid">${[['• Item 1\n• Item 2\n','Lista com marcadores'],['1. Item 1\n2. Item 2\n','Lista numerada'],['> Citação\n','Citação'],['\n\n','Quebra dupla']].map(([value,label])=>`<button class="shortcut" data-insert-text="${esc(value)}" data-kind="${action.dataset.kind}">${label}</button>`).join('')}</div>`,actions:[{label:'Concluir',run:()=>true}]});break;
+    case 'insert-random':insertAtCursor($(`#message-${action.dataset.kind}`),'{random_num}');break;
+    case 'message-more':showModal({title:'Mais opções da mensagem',body:`<div class="shortcut-grid"><button class="shortcut" data-insert-text=" 😊" data-kind="${action.dataset.kind}">Emoji 😊</button><button class="shortcut" data-insert-text="{random_num}" data-kind="${action.dataset.kind}">Número aleatório</button><button class="shortcut" data-action="copy-message" data-kind="${action.dataset.kind}">Copiar mensagem</button><button class="shortcut" data-action="clear-message" data-kind="${action.dataset.kind}">Limpar mensagem</button></div>`,actions:[{label:'Fechar',run:()=>true}]});break;
+    case 'copy-message':{const text=$(`#message-${action.dataset.kind}`)?.value||'';closeModal();showToast(await copyText(text)?'Mensagem copiada.':'Não foi possível copiar; selecione o texto manualmente.');break}
+    case 'clear-message':{const campaign=AppStore.campaign(action.dataset.kind);campaign.messages[campaign.activeMessage].text='';AppStore.save();closeModal();renderCurrent();showToast('Mensagem limpa.');break}
+    case 'add-poll-option':{const msg=AppStore.campaign(action.dataset.kind).messages[AppStore.campaign(action.dataset.kind).activeMessage];if(msg.poll.options.length>=12){showToast('Máximo de 12 opções.');break}msg.poll.options.push({text:'',checked:false});AppStore.save();renderCurrent();break}
+    case 'remove-poll-option':{const campaign=AppStore.campaign(action.dataset.kind);campaign.messages[campaign.activeMessage].poll.options.splice(Number(action.dataset.index),1);AppStore.save();renderCurrent();break}
+    case 'choose-attachment':$(`#attachment-file-${action.dataset.kind}`)?.click();break;
+    case 'save-wasmsg':exportWasmsg(action.dataset.type);break;
+    case 'open-wasmsg':{const type=action.dataset.type||'chat';$(`#wasmsg-${type}`)?.click();if(!$('#wasmsg-'+type)&&$('#support-wasmsg'))$('#support-wasmsg').click();break}
+    case 'clear-campaign':openConfirmClearCampaign();break;
+    case 'open-schedule':openScheduleFromAction();break;
+    case 'start-campaign':await CampaignService.start(AppStore.value.screen);break;
+    case 'tool-filter':AppStore.value.toolFilter=action.dataset.filter;AppStore.save();renderCurrent();break;
+    case 'zoom-minus':AppStore.value.zoom=Math.max(70,AppStore.value.zoom-10);AppStore.save();renderToolResults();break;
+    case 'zoom-plus':AppStore.value.zoom=Math.min(150,AppStore.value.zoom+10);AppStore.save();renderToolResults();break;
+    case 'open-tool':openToolSheet(action.dataset.tool);break;
+    case 'tool-toggle':{const id=action.dataset.tool,set=new Set(AppStore.value.activeTools);set.has(id)?set.delete(id):set.add(id);AppStore.value.activeTools=[...set];AppStore.save();renderToolResults();openToolSheet(id);break}
+    case 'tool-run':await handleToolRun(action.dataset.tool);break;
+    case 'go-support':Router.go('support');break;
+    case 'schedule-edit':scheduleEdit(action.dataset.id);break;
+    case 'schedule-duplicate':await scheduleDuplicate(action.dataset.id);break;
+    case 'schedule-sync':{const item=AppStore.value.scheduled.find(entry=>entry.id===action.dataset.id);if(item){const synced=await syncSchedule(item);showToast(synced?'Agendamento sincronizado com o worker.':item.syncError||'Não foi possível sincronizar.')}break}
+    case 'schedule-run':await runScheduled(action.dataset.id);break;
+    case 'backup-export':exportBackup();break;
+    case 'backup-import':$('#backup-file')?.click();break;
+    case 'data-clear':showModal({title:'Limpar dados locais?',body:'<p class="modal-copy">Contatos, grupos, campanhas e agendamentos serão removidos deste aparelho. A licença não será apagada.</p>',actions:[{label:'Limpar dados',primary:true,run:()=>{const lic=LicenseService.read();Storage.remove(STATE_KEY);AppStore.value=defaultState();if(lic.active)Storage.write(LICENSE_KEY,lic.record);closeModal();renderCurrent();showToast('Dados locais removidos.');return true}},{label:'Cancelar',run:()=>true}]});break;
+    case 'pair-copy':showToast(await copyText(AppStore.value.accounts[0]?.code||'')?'Código copiado.':'Copie o código diretamente da tela.');break;
+    case 'pair-again':void pairGenerate(action.dataset.phone);break;
+    case 'session-reconnect':case 'session-disconnect':
+      action.disabled=true;
+      try{SessionService.apply(await(action.dataset.action==='session-reconnect'?WorkerService.reconnectSession():WorkerService.disconnectSession()))}
+      catch(error){showToast(error.message)}
+      renderAccountList();break;
+    case 'browser-open':await openBrowser($('#browserUrl')?.value);break;
+    case 'browser-wa':await openBrowser('https://web.whatsapp.com');break;
+    default:break;
+  }
+});
+
+/* Form and input delegation */
+document.addEventListener('submit',async event=>{
+  const form=event.target;if(!(form instanceof HTMLFormElement))return;
+  if(form.id==='licenseForm'){
+    event.preventDefault();const input=$('#licenseKey'),error=$('#gateError'),button=$('#licenseSubmit');
+    const key=normalizeLicenseKey(input.value);input.value=key;
+    if(!KEY_RE.test(key)){error.textContent='Chave inválida. Use WAS1-XXXX-XXXX-XXXX-XXXX.';input.focus();return}
+    error.textContent='';button.disabled=true;button.textContent='Validando…';
+    try{await LicenseService.activate(key);$('#licenseKey').value='';renderCurrent();scheduleLicenseExpiry();showToast('Licença ativa. Bem-vindo ao Was a Sender Mobile.');}
+    catch(error){$('#gateError').textContent=error.message||'Não foi possível ativar a chave.';button.disabled=false;button.textContent='Ativar Was a Sender Mobile'}
+    return;
+  }
+  if(form.id==='workerConfigForm'){event.preventDefault();saveConfigForm();return}
+  if(form.id==='pairForm'){event.preventDefault();await pairGenerate($('#pairPhone').value);return}
+  if(form.id==='scheduleForm'){event.preventDefault();return}
+});
+document.addEventListener('input',event=>{
+  const input=event.target;if(!(input instanceof HTMLInputElement||input instanceof HTMLTextAreaElement))return;
+  if(input.id==='licenseKey'){const normalized=normalizeLicenseKey(input.value);if(normalized!==input.value)input.value=normalized;$('#gateError').textContent='';return}
+  if(input.id==='renewKey'){const normalized=normalizeLicenseKey(input.value);if(normalized!==input.value)input.value=normalized;return}
+  const kind=input.dataset.kind,field=input.dataset.input;
+  if(field==='message'){const campaign=AppStore.campaign(kind);campaign.messages[campaign.activeMessage].text=input.value;AppStore.save()}
+  else if(field==='poll-question'){const campaign=AppStore.campaign(kind);campaign.messages[campaign.activeMessage].poll.question=input.value;AppStore.save()}
+  else if(field==='poll-option'){const campaign=AppStore.campaign(kind);campaign.messages[campaign.activeMessage].poll.options[Number(input.dataset.index)].text=input.value;AppStore.save()}
+  else if(field==='attachment-caption'){AppStore.campaign(kind).attachment.caption=input.value;AppStore.save()}
+  else if(field==='contact-search'){AppStore.value.contactSearch=input.value;const pos=input.selectionStart;renderScreenOnly('contacts');const next=$('#contactSearch');next?.focus();next?.setSelectionRange(pos,pos)}
+  else if(field==='tool-search'){AppStore.value.toolSearch=input.value;AppStore.save();renderToolResults()}
+});
+document.addEventListener('change',async event=>{
+  const input=event.target;if(!(input instanceof HTMLInputElement||input instanceof HTMLSelectElement))return;
+  if(input.matches('[data-select-all]')){setSelectAll(input.dataset.selectAll,input.checked);return}
+  if(input.matches('[data-select-type]')){toggleSelection(input.dataset.selectType,input.dataset.id,input.checked);return}
+  if(input.dataset.input==='poll-check'){const campaign=AppStore.campaign(input.dataset.kind);campaign.messages[campaign.activeMessage].poll.options[Number(input.dataset.index)].checked=input.checked;AppStore.save();return}
+  if(input.dataset.input==='attachment-type'){AppStore.campaign(input.dataset.kind).attachment.type=input.value;AppStore.save();return}
+  if(input.dataset.delay){const campaign=AppStore.campaign(input.dataset.kind),key=input.dataset.delay,limits={min:[8,3600],max:[8,3600],batch:[1,20],pause:[60,86400]}[key]||[1,86400],value=Math.min(limits[1],Math.max(limits[0],Number(input.value)||limits[0]));campaign.delays[key]=value;if(campaign.delays.min>campaign.delays.max)[campaign.delays.min,campaign.delays.max]=[campaign.delays.max,campaign.delays.min];AppStore.save();renderCurrent();return}
+  if(input.type==='file'&&input.files?.[0]){
+    const file=input.files[0];
+    if(input.id==='file-chat'||input.id==='file-groups')await importList(input.id.slice(5),file);
+    else if(input.id.startsWith('attachment-file-'))await loadAttachment(input.id.slice('attachment-file-'.length),file);
+    else if(input.id.startsWith('wasmsg-'))await importWasmsg(input.id.slice(7),file);
+    else if(input.id==='support-wasmsg')await importWasmsg('chat',file);
+    else if(input.id==='backup-file')await importBackup(file);
+    input.value='';
+  }
+});
+function renderScreenOnly(screen){const host=$('#screenHost');host.innerHTML=ROUTES[screen]();hydrateIcons(host);renderNavigation();renderActionbar()}
+async function loadAttachment(kind,file){
+  if(file.size>15*1024*1024){showToast('O anexo deve ter até 15 MB.');return}
+  try{const dataUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||''));reader.onerror=()=>reject(new Error('Não foi possível abrir o arquivo.'));reader.readAsDataURL(file)});const attachment=AppStore.campaign(kind).attachment;Object.assign(attachment,{name:file.name,mime:file.type||'application/octet-stream',dataUrl});AppStore.save();renderCurrent();showToast('Anexo adicionado à campanha.')}catch(error){showToast(error.message||'Não foi possível carregar o anexo.')}
+}
+document.addEventListener('click',event=>{
+  const variable=event.target.closest('[data-insert-variable]');if(variable){const textarea=$(`#message-${variable.dataset.kind}`);insertAtCursor(textarea,variable.dataset.insertVariable);closeModal();return}
+  const text=event.target.closest('[data-insert-text]');if(text){insertAtCursor($(`#message-${text.dataset.kind}`),text.dataset.insertText);closeModal();return}
+});
+$('#toastAction').addEventListener('click',()=>{const fn=toastActionFn;$('#toast').classList.remove('show');toastActionFn=null;fn?.()});
+$('#drawerLayer').addEventListener('click',event=>{if(event.target===$('#drawerLayer'))closeDrawer()});
+$('#modalLayer').addEventListener('click',event=>{if(event.target===$('#modalLayer'))closeModal()});
+$('#sheetLayer').addEventListener('click',event=>{if(event.target===$('#sheetLayer'))closeSheet()});
+$('#modalLayer').addEventListener('keydown',event=>{if(event.key==='Enter'&&event.target.matches('input:not([type=checkbox])')){event.preventDefault();const button=$('[data-modal-primary]');button?.click()}});
+
+function formatPairCode(value){const code=String(value||'').replace(/[^a-z0-9]/gi,'').toUpperCase();return code.length===8?code.slice(0,4)+'-'+code.slice(4):''}
+/* Colar uma lista no campo de um só número abre a colagem em massa, em vez de juntar tudo num telefone. */
+document.addEventListener('paste',event=>{
+  if(event.target.id!=='newNumber')return;
+  const text=event.clipboardData?.getData('text')||'';
+  if(pastedRows(text).length>1){event.preventDefault();openPasteContacts(text)}
+});
+function scheduleLicenseExpiry(){
+  clearTimeout(expireTimer);const status=LicenseService.read();if(!status.active)return;
+  const wait=Math.min(Math.max(250,status.record.exp-Date.now()+20),2147480000);
+  expireTimer=setTimeout(()=>{if(!LicenseService.read().active)renderLicenseGate();else scheduleLicenseExpiry()},wait);
+}
+window.addEventListener('pageshow',()=>{if(!LicenseService.read().active)renderLicenseGate();else scheduleLicenseExpiry()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(!LicenseService.read().active)renderLicenseGate();else{scheduleLicenseExpiry();void JobMonitor.resume()}}});
+
+function supportQrSvg(){
+  const path='M4 4h7v1H4z M12 4h2v1H12z M15 4h1v1H15z M20 4h3v1H20z M24 4h1v1H24z M26 4h7v1H26z M4 5h1v1H4z M10 5h1v1H10z M12 5h1v1H12z M16 5h1v1H16z M22 5h3v1H22z M26 5h1v1H26z M32 5h1v1H32z M4 6h1v1H4z M6 6h3v1H6z M10 6h1v1H10z M12 6h2v1H12z M16 6h2v1H16z M20 6h1v1H20z M22 6h1v1H22z M24 6h1v1H24z M26 6h1v1H26z M28 6h3v1H28z M32 6h1v1H32z M4 7h1v1H4z M6 7h3v1H6z M10 7h1v1H10z M12 7h2v1H12z M15 7h6v1H15z M22 7h1v1H22z M26 7h1v1H26z M28 7h3v1H28z M32 7h1v1H32z M4 8h1v1H4z M6 8h3v1H6z M10 8h1v1H10z M12 8h1v1H12z M14 8h1v1H14z M16 8h1v1H16z M19 8h6v1H19z M26 8h1v1H26z M28 8h3v1H28z M32 8h1v1H32z M4 9h1v1H4z M10 9h1v1H10z M15 9h3v1H15z M19 9h1v1H19z M22 9h3v1H22z M26 9h1v1H26z M32 9h1v1H32z M4 10h7v1H4z M12 10h1v1H12z M14 10h1v1H14z M16 10h1v1H16z M18 10h1v1H18z M20 10h1v1H20z M22 10h1v1H22z M24 10h1v1H24z M26 10h7v1H26z M12 11h2v1H12z M15 11h1v1H15z M19 11h2v1H19z M23 11h1v1H23z M5 12h2v1H5z M8 12h1v1H8z M10 12h2v1H10z M19 12h1v1H19z M26 12h1v1H26z M28 12h5v1H28z M6 13h1v1H6z M9 13h1v1H9z M12 13h1v1H12z M14 13h5v1H14z M26 13h2v1H26z M29 13h1v1H29z M32 13h1v1H32z M4 14h1v1H4z M6 14h2v1H6z M9 14h4v1H9z M15 14h1v1H15z M19 14h1v1H19z M24 14h1v1H24z M28 14h5v1H28z M4 15h2v1H4z M11 15h2v1H11z M14 15h3v1H14z M19 15h5v1H19z M25 15h5v1H25z M31 15h1v1H31z M4 16h1v1H4z M6 16h1v1H6z M8 16h1v1H8z M10 16h2v1H10z M15 16h2v1H15z M19 16h1v1H19z M21 16h1v1H21z M24 16h1v1H24z M26 16h2v1H26z M29 16h1v1H29z M5 17h3v1H5z M9 17h1v1H9z M11 17h1v1H11z M14 17h4v1H14z M19 17h1v1H19z M21 17h1v1H21z M24 17h4v1H24z M32 17h1v1H32z M4 18h2v1H4z M9 18h2v1H9z M14 18h1v1H14z M18 18h1v1H18z M22 18h1v1H22z M27 18h1v1H27z M30 18h1v1H30z M32 18h1v1H32z M5 19h1v1H5z M7 19h1v1H7z M11 19h1v1H11z M19 19h1v1H19z M21 19h2v1H21z M24 19h2v1H24z M27 19h1v1H27z M4 20h5v1H4z M10 20h2v1H10z M14 20h2v1H14z M17 20h4v1H17z M22 20h1v1H22z M26 20h2v1H26z M29 20h1v1H29z M32 20h1v1H32z M8 21h1v1H8z M11 21h1v1H11z M16 21h1v1H16z M19 21h4v1H19z M26 21h2v1H26z M29 21h4v1H29z M4 22h1v1H4z M8 22h1v1H8z M10 22h2v1H10z M17 22h1v1H17z M19 22h2v1H19z M24 22h2v1H24z M27 22h1v1H27z M29 22h4v1H29z M5 23h3v1H5z M11 23h6v1H11z M18 23h1v1H18z M20 23h3v1H20z M24 23h1v1H24z M26 23h1v1H26z M29 23h1v1H29z M32 23h1v1H32z M4 24h1v1H4z M8 24h7v1H8z M16 24h1v1H16z M19 24h1v1H19z M21 24h2v1H21z M24 24h6v1H24z M12 25h1v1H12z M18 25h1v1H18z M24 25h1v1H24z M28 25h1v1H28z M32 25h1v1H32z M4 26h7v1H4z M12 26h2v1H12z M15 26h2v1H15z M21 26h1v1H21z M23 26h2v1H23z M26 26h1v1H26z M28 26h1v1H28z M30 26h1v1H30z M32 26h1v1H32z M4 27h1v1H4z M10 27h1v1H10z M14 27h1v1H14z M16 27h2v1H16z M19 27h2v1H19z M24 27h1v1H24z M28 27h1v1H28z M4 28h1v1H4z M6 28h3v1H6z M10 28h1v1H10z M12 28h1v1H12z M14 28h2v1H14z M17 28h1v1H17z M24 28h6v1H24z M31 28h2v1H31z M4 29h1v1H4z M6 29h3v1H6z M10 29h1v1H10z M14 29h3v1H14z M18 29h2v1H18z M24 29h2v1H24z M28 29h1v1H28z M4 30h1v1H4z M6 30h3v1H6z M10 30h1v1H10z M12 30h1v1H12z M21 30h1v1H21z M23 30h1v1H23z M27 30h3v1H27z M32 30h1v1H32z M4 31h1v1H4z M10 31h1v1H10z M12 31h1v1H12z M14 31h3v1H14z M19 31h1v1H19z M21 31h2v1H21z M24 31h4v1H24z M29 31h1v1H29z M31 31h1v1H31z M4 32h7v1H4z M16 32h1v1H16z M18 32h1v1H18z M21 32h2v1H21z M24 32h1v1H24z M26 32h1v1H26z M28 32h2v1H28z M31 32h2v1H31z';
+  return `<svg viewBox="0 0 37 37" role="img" aria-label="QR para suporte WhatsApp"><rect width="37" height="37" fill="#F0F2F1"/><path d="${path}" fill="#0D0F0E" shape-rendering="crispEdges"/></svg>`;
+}
+
+/* Start: the license gate is the first view unless was_lic is valid and unexpired. */
+hydrateIcons(document);
+if(LicenseService.read().active){renderCurrent();scheduleLicenseExpiry();void JobMonitor.resume()}else renderLicenseGate();
+</script>
+</body>
+</html>

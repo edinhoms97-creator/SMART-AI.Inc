@@ -1,0 +1,24 @@
+{
+  "name": "was-a-sender-mobile",
+  "version": "1.1.0",
+  "private": true,
+  "description": "Was a Sender Mobile — Capacitor Android WebView client",
+  "scripts": {
+    "web:copy": "node scripts/copy-web.mjs",
+    "cap:add:android": "npm run web:copy && cap add android",
+    "cap:sync": "npm run web:copy && cap sync android",
+    "android:debug": "npm run cap:sync && node scripts/run-gradle.mjs assembleDebug",
+    "android:release": "npm run cap:sync && node scripts/run-gradle.mjs assembleRelease",
+    "test": "npm run test:web && npm --prefix worker test",
+    "test:web": "node --test scripts/test-spreadsheets.mjs scripts/test-wasmsg.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.7.2",
+    "@capacitor/core": "8.7.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.7.2",
+    "@e965/xlsx": "^0.20.3",
+    "fflate": "^0.8.4"
+  }
+}

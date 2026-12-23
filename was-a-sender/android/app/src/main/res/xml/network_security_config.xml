@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- The UI restricts HTTP worker URLs to loopback, .local, or private LAN addresses.
+         Cleartext must remain available for dynamic private IPv4 addresses. -->
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">localhost</domain>
+        <domain>127.0.0.1</domain>
+        <domain>10.0.2.2</domain>
+        <domain>10.0.3.2</domain>
+    </domain-config>
+</network-security-config>

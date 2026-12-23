@@ -1,0 +1,15 @@
+{
+  "appId": "com.wasasender.mobile",
+  "appName": "Was a Sender Mobile",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "server": {
+    "hostname": "localhost",
+    "androidScheme": "https",
+    "cleartext": true
+  },
+  "android": {
+    "backgroundColor": "#0B0D0C",
+    "allowMixedContent": true
+  }
+}
