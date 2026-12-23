@@ -6,7 +6,8 @@ import { detectCaps } from "../src/ai/caps";
 import { answer, AnswerError, TRANSCRIBE_REQUEST, type AnswerOptions, type Progress } from "../src/ai/engine";
 import { reduceLimits } from "../src/ai/limits";
 import { speakable, videoGemini, videoOpenRouter } from "../src/ai/media";
-import { buildQueue, type SlotId } from "../src/ai/slots";
+import { pinnedIn, pinWinner, routeFrom, signature, validPins, type Pins } from "../src/ai/routes";
+import { buildQueue, type SlotChoice, type SlotId } from "../src/ai/slots";
 import { ProviderError, type AiConfig, type Provider } from "../src/ai/types";
 
 interface Call {
@@ -65,7 +66,7 @@ function ask(providers: Provider[], { slot = "chat" as SlotId, freeOnly = false,
     messages: [{ role: "user", content: "oi" }],
     signal: new AbortController().signal,
     onProgress: (p) => progress.push(p),
-    backoffMs: [],
+    retryMs: 5,
     ...extra,
   });
 }
@@ -132,6 +133,117 @@ describe("rotação dentro da mesma chave", () => {
     expect(queue(false)).toEqual(["a:free", "y/permitido"]);
     expect(queue(true)).toEqual(["a:free"]);
     expect(a.calls).toHaveLength(0);
+  });
+});
+
+/** Conversa com fixação, como o app faz: cada pergunta usa e atualiza as rotas ativas. */
+function conversation(providers: () => Provider[], { choice, freeOnly = false }: { choice?: SlotChoice; freeOnly?: boolean } = {}) {
+  let pins: Pins = {};
+  const queue = () => buildQueue(flattenProviders(providers(), null), { freeOnly, choice });
+  return {
+    reset: () => (pins = {}),
+    active: () => (pinnedIn(queue(), pins.chat) ?? queue()[0]).model,
+    ask: () => {
+      const q = queue();
+      pins = validPins(pins, () => signature(q));
+      return ask([], { queue: q, arrange: (slot, l) => routeFrom(l, pins[slot], choice?.mode ?? "auto"), onWinner: (slot, l, ai) => (pins = pinWinner(pins, slot, signature(q), l, ai)), onExhausted: (slot, l) => (pins = pinWinner(pins, slot, signature(q), l, null)) });
+    },
+  };
+}
+
+const always = (ps: Provider[]) => () => ps;
+
+describe("rota fixada", () => {
+  it("quem responde fica ativo: a opção que falhou não é chamada nas próximas mensagens", async () => {
+    let down = true;
+    const g = await provider((c) => (c.model === "g1" && down ? error(503, "The model is overloaded") : `de ${c.model}`));
+    const chat = conversation(always([key("Gemini", g.url, ["g1", "g2"])]));
+    const first = await chat.ask();
+    expect(g.models()).toEqual(["g1", "g1", "g2"]); // uma repetição curta, e segue
+    expect(first).toMatchObject({ text: "de g2", option: 2, events: [{ name: "Gemini", option: 1, status: 503, tries: 2, to: "g2" }] });
+    expect(chat.active()).toBe("g2");
+
+    down = false; // mesmo recuperada, a opção 1 só volta a pedido
+    g.calls.length = 0;
+    expect((await chat.ask()).events).toEqual([]);
+    await chat.ask();
+    expect(g.models()).toEqual(["g2", "g2"]);
+
+    chat.reset();
+    expect((await chat.ask()).option).toBe(1);
+    expect(chat.active()).toBe("g1");
+  });
+
+  it("tenta os modelos e as outras chaves do mesmo provedor antes do próximo provedor", async () => {
+    const g = await provider(() => error(429, "cota"));
+    const o = await provider(() => "ok");
+    // o usuário intercalou as chaves: Gemini, OpenRouter, Gemini
+    const chat = conversation(always([key("Gemini 1", g.url, ["a1", "a2"]), key("OpenRouter", o.url, ["o1"]), key("Gemini 2", g.url, ["b1"])]));
+    const r = await chat.ask();
+    expect(g.models()).toEqual(["a1", "a2", "b1"]); // 429 nunca repete
+    expect(r.events.map((e) => [e.name, e.option, e.to])).toEqual([["Gemini 1", 1, "a2"], ["Gemini 1", 2, "Gemini 2"], ["Gemini 2", 3, "OpenRouter"]]);
+    expect(r).toMatchObject({ option: 4, ai: { name: "OpenRouter" } });
+  });
+
+  it("se o fixado falhar, dá a volta na fila uma vez e fixa o novo; se todos falharem, termina", async () => {
+    const bad = new Set(["g1", "g2"]);
+    const reply = (c: Call) => (bad.has(c.model) ? error(429, "cota") : "ok");
+    const [g, o] = [await provider(reply), await provider(reply)];
+    const chat = conversation(always([key("G", g.url, ["g1", "g2"]), key("O", o.url, ["o1", "o2"])]));
+    await chat.ask();
+    expect(chat.active()).toBe("o1");
+    bad.add("o1").add("o2");
+    bad.delete("g1");
+    [g, o].forEach((s) => (s.calls.length = 0));
+    await chat.ask();
+    expect([o.models(), g.models()]).toEqual([["o1", "o2"], ["g1"]]);
+    expect(chat.active()).toBe("g1"); // voltou à opção 1: nada fixado
+
+    bad.add("g1");
+    bad.delete("o2");
+    await chat.ask();
+    expect(chat.active()).toBe("o2");
+    bad.add("o2");
+    [g, o].forEach((s) => (s.calls.length = 0));
+    const e = (await chat.ask().catch((x) => x)) as AnswerError;
+    expect(e).toBeInstanceOf(AnswerError);
+    expect(e.events).toHaveLength(4);
+    expect(g.calls.length + o.calls.length).toBe(4);
+    expect(chat.active()).toBe("g1"); // ninguém respondeu: recomeça do topo
+  });
+
+  it("Manual segue só a ordem do usuário; mudar a fila ou a chave desfaz a fixação", async () => {
+    const g = await provider((c) => (c.model === "m1" ? error(402, "sem saldo") : "ok"));
+    let ps = [key("A", g.url, ["m1", "m3"]), key("B", `${g.url}/`, ["m2"])];
+    const id = (m: string) => flattenProviders(ps, null).find((a) => a.model === m)!.id;
+    const chat = conversation(() => ps, { choice: { mode: "manual", order: [id("m1"), id("m2"), id("m3")] } });
+    await chat.ask();
+    expect(chat.active()).toBe("m2");
+    ps = ps.map((p) => ({ ...p, apiKey: "chave nova" }));
+    g.calls.length = 0;
+    await chat.ask();
+    expect(g.models()[0]).toBe("m1");
+  });
+
+  it("Pago sem permissão nunca entra na rota, nem com tudo falhando", async () => {
+    const g = await provider(() => error(503, "overloaded"));
+    const p = { ...key("Paga", g.url, ["caro"]), billing: "paid" as const };
+    await expect(conversation(() => [key("Free", `${g.url}/v1`, ["f1"]), p]).ask()).rejects.toBeInstanceOf(AnswerError);
+    p.models[0].allowPaid = true;
+    await expect(conversation(() => [key("Free", `${g.url}/v1`, ["f1"]), p], { freeOnly: true }).ask()).rejects.toBeInstanceOf(AnswerError);
+    expect(g.models()).toEqual(["f1", "f1", "f1", "f1"]);
+  });
+
+  it("503 com Retry-After longo avança sem repetir, e a espera padrão fica entre 400 e 800 ms", async () => {
+    const waits: number[] = [];
+    const g = await provider((c) => (c.model === "g1" ? error(503, "overloaded") : "ok"));
+    await ask([key("G", g.url, ["g1", "g2"])], { retryMs: undefined, onProgress: (p) => p.retryInMs && waits.push(p.retryInMs) });
+    expect(waits).toHaveLength(1);
+    expect(waits[0]).toBeGreaterThanOrEqual(400);
+    expect(waits[0]).toBeLessThanOrEqual(800);
+    const slow = await provider((c) => (c.model === "g1" ? [503, { error: { message: "overloaded", details: [{ retryDelay: "30s" }] } }] : "ok"));
+    await ask([key("G", slow.url, ["g1", "g2"])]);
+    expect(slow.models()).toEqual(["g1", "g2"]);
   });
 });
 

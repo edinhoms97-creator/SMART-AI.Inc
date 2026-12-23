@@ -3,7 +3,8 @@ import { createAi, createProvider, flattenProviders } from "../src/ai/catalog";
 import { GEMINI_DEFAULT } from "../src/ai/gemini";
 import { buildQueue, slotFor } from "../src/ai/slots";
 import { tierOf } from "../src/ai/tier";
-import type { Provider } from "../src/ai/types";
+import { AnswerError, type Progress } from "../src/ai/engine";
+import type { FailureEvent, Provider } from "../src/ai/types";
 import { ChatStore } from "../src/state/chatStore";
 import { defaultSettings, duplicateProvider, loadSettings, maxTokensOf, move, patchItem, patchModel, remove, saveSettings, SETTINGS_KEY, type Settings, upsert } from "../src/state/settings";
 
@@ -142,7 +143,7 @@ describe("conversas", () => {
     new ChatStore(() => ({
       settings: defaultSettings(),
       can: () => true,
-      ask: async (messages) => ({ text: `eco: ${messages.at(-1)!.content}`, firstTokenMs: 1, totalMs: 2, ai, events: [] }),
+      ask: async (messages) => ({ text: `eco: ${messages.at(-1)!.content}`, firstTokenMs: 1, totalMs: 2, ai, option: 1, events: [] }),
     }));
   const settled = () => new Promise((r) => setTimeout(r, 0));
 
@@ -170,7 +171,7 @@ describe("conversas", () => {
     const store = new ChatStore(() => ({
       settings: { ...defaultSettings(), slot },
       can: (s) => s === "vision",
-      ask: async (_m, _s, _p, o) => (asked.push(o!.slot!), { text: "ok", totalMs: 1, ai, events: [] }),
+      ask: async (_m, _s, _p, o) => (asked.push(o!.slot!), { text: "ok", totalMs: 1, ai, option: 1, events: [] }),
     }));
     const go = async (...a: Parameters<ChatStore["send"]>) => (store.send(...a), settled());
     await go("oi");
@@ -183,6 +184,47 @@ describe("conversas", () => {
     expect(slotFor("chat", "leia", ["image/png"], (s) => s === "vision")).toBe("vision");
     expect(slotFor("chat", "leia", ["image/png"], () => false)).toBe("chat"); // sem modelo de visão, tenta o chat e mostra o motivo
     expect(slotFor("chat", "", ["audio/mp3"], () => true)).toBe("audio");
+  });
+
+  it("parar encerra na hora, mesmo que o provedor ignore o cancelamento, e nada reabre o “tentando…”", async () => {
+    let late: ((p: Progress) => void) | undefined;
+    const failed: FailureEvent = { at: 1, name: "Gemini", from: "g1", option: 1, to: "g2", kind: "5xx", status: 503, detail: "HTTP 503: overloaded", simulated: false };
+    const store = new ChatStore(() => ({
+      settings: defaultSettings(),
+      can: () => true,
+      ask: (_m, _s, onProgress) => ((late = onProgress), onProgress({ phase: "responder", ai, option: 2, text: "", after: failed }), new Promise<never>(() => undefined)),
+    }));
+    store.send("oi");
+    await settled();
+    expect(store.getSnapshot()).toMatchObject({ busy: true });
+    expect(store.getSnapshot().messages[1]).toMatchObject({ status: "pending", model: "m", option: 2 });
+    store.stop();
+    await settled();
+    const check = () => {
+      expect(store.getSnapshot().busy).toBe(false);
+      expect(store.getSnapshot().messages[1]).toMatchObject({ status: "error", text: "Geração interrompida.", after: undefined, retryInMs: undefined, model: undefined, events: [failed] });
+    };
+    check();
+    late!({ phase: "responder", ai, option: 3, text: "atrasado" });
+    check();
+  });
+
+  it("fila esgotada: encerra a geração, com o resumo das falhas, e aceita outra mensagem", async () => {
+    const events: FailureEvent[] = [{ at: 1, name: "A", from: "m", option: 1, to: null, kind: "429", status: 429, detail: "HTTP 429: cota", simulated: false }];
+    let signal: AbortSignal | undefined;
+    const store = new ChatStore(() => ({
+      settings: defaultSettings(),
+      can: () => true,
+      ask: async (_m, s) => {
+        signal = s;
+        throw new AnswerError("HTTP 429: cota", events, false);
+      },
+    }));
+    store.send("oi");
+    await settled();
+    expect(store.getSnapshot()).toMatchObject({ busy: false, messages: [{ text: "oi" }, { status: "error", events }] });
+    expect(signal!.aborted).toBe(true);
+    expect(store.send("de novo")).toBe(true);
   });
 
   it("a resposta chega à conversa certa depois de trocar", async () => {

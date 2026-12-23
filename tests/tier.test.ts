@@ -39,7 +39,7 @@ afterEach(() => {
 });
 const text = (t: string) => ({ choices: [{ delta: { content: t }, finish_reason: "stop" }] });
 const run = (queue: AiConfig[], extra = {}) =>
-  answer({ queue, autoFallback: true, twoPass: false, system: "", messages: [{ role: "user", content: "gere uma imagem de um gato" }], signal: new AbortController().signal, onProgress: () => undefined, backoffMs: [], ...extra });
+  answer({ queue, autoFallback: true, twoPass: false, system: "", messages: [{ role: "user", content: "gere uma imagem de um gato" }], signal: new AbortController().signal, onProgress: () => undefined, retryMs: 5, ...extra });
 
 describe("Free / Pago", () => {
   it.each([

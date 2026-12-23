@@ -146,6 +146,10 @@ export interface FailureEvent {
   name?: string;
   /** Modelo que falhou. */
   from: string;
+  /** Posição do modelo na fila, a partir de 1. */
+  option?: number;
+  /** Chamadas feitas a ele, quando houve repetição. */
+  tries?: number;
   /** Quantos modelos da mesma chave foram pulados, por terem o mesmo problema. */
   skipped?: number;
   /** Quem assumiu, ou null se ninguém: o modelo, se for da mesma chave, ou o nome da outra chave. */

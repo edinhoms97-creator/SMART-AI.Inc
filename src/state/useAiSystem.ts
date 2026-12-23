@@ -3,6 +3,7 @@ import { flattenProviders, missingField, testAi } from "../ai/catalog";
 import { forcedFailure } from "../ai/debug";
 import { tierBlock } from "../ai/tier";
 import { answer, AnswerError, type Answer, type Progress } from "../ai/engine";
+import { pinnedIn, pinWinner, routeFrom, signature, validPins, type Pins } from "../ai/routes";
 import { buildQueue, explainEmpty, slotPrompt, type SlotId } from "../ai/slots";
 import { DELIVERY_INSTRUCTION } from "../ai/skills";
 import { ollamaMemory } from "../ai/ollama";
@@ -33,6 +34,7 @@ interface Sample {
   tokensPerSecond?: number;
 }
 
+const PINS_KEY = "assistente-ia/rotas";
 const LOG_KEY = "assistente-ia/log";
 const SAMPLES_KEY = "assistente-ia/samples";
 const LOG_MAX = 50;
@@ -47,20 +49,23 @@ const connection = (a: AiConfig) => [a.adapter, a.baseUrl, a.apiKey, a.model].jo
 
 const queueOf = (s: Settings, slot: SlotId, withImage = false) => buildQueue(flattenProviders(s.providers, maxTokensOf(s)), { freeOnly: s.freeOnly, slot, choice: s.slots[slot], withImage });
 
+const pruned = (pins: Pins, s: Settings) => validPins(pins, (slot) => signature(queueOf(s, slot)));
+
 export function useAiSystem() {
   const [settings, setSettings] = useState(loadSettings);
   const [statuses, setStatuses] = useState<Record<string, AiStatus & { of: string }>>({});
   const [memory, setMemory] = useState<Metrics["memory"]>(null);
   const [log, setLog] = useState<FailureEvent[]>(() => readJson(LOG_KEY) ?? []);
   const [samples, setSamples] = useState<Sample[]>(() => readJson(SAMPLES_KEY) ?? []);
-  /** IA que deu a última resposta por fallback; null quando a primeira da fila respondeu. */
-  const [fallbackId, setFallbackId] = useState<string | null>(null);
+  /** Por slot, quem respondeu quando a opção 1 falhou: continua respondendo nas próximas mensagens. */
+  const [pins, setPins] = useState<Pins>(() => pruned(readJson(PINS_KEY) ?? {}, settings));
 
   useEffect(() => void saveSettings(settings), [settings]);
   useEffect(() => void writeJson(LOG_KEY, log), [log]);
   useEffect(() => void writeJson(SAMPLES_KEY, samples), [samples]);
-  // fila alterada: a próxima mensagem começa pela primeira de novo
-  useEffect(() => setFallbackId(null), [settings.providers, settings.freeOnly, settings.slot, settings.slots]);
+  useEffect(() => void writeJson(PINS_KEY, pins), [pins]);
+  // fila alterada: a próxima mensagem começa pela opção 1 de novo
+  useEffect(() => setPins((p) => pruned(p, settings)), [settings.providers, settings.freeOnly, settings.slots]);
 
   const update = useCallback((patch: Partial<Settings> | ((s: Settings) => Partial<Settings>)) => {
     setSettings((s) => ({ ...s, ...(typeof patch === "function" ? patch(s) : patch) }));
@@ -70,6 +75,8 @@ export function useAiSystem() {
   const queue = useMemo(() => queueOf(settings, settings.slot), [settings]);
   const latest = useRef(settings);
   latest.current = settings;
+  const latestPins = useRef(pins);
+  latestPins.current = pins;
 
   const setStatus = useCallback((ai: AiConfig, s: AiStatus) => setStatuses((all) => ({ ...all, [ai.id]: { ...s, of: connection(ai) } })), []);
   const readMemory = useCallback((ai: AiConfig) => void (ai.adapter === "ollama" && ollamaMemory(ai.baseUrl).then(setMemory, () => setMemory(null))), []);
@@ -105,6 +112,26 @@ export function useAiSystem() {
   );
 
   const queueFor = (slot: SlotId) => queueOf(settings, slot);
+  /** Quem responde agora no slot. `pinned`: a opção 1 falhou, e este assumiu. */
+  const routeOf = (slot: SlotId) => {
+    const q = queueFor(slot);
+    const pinned = settings.autoFallback ? pinnedIn(q, pins[slot]) : null;
+    const active = pinned ?? q[0] ?? null;
+    return { active, first: q[0] ?? null, option: active ? q.indexOf(active) + 1 : 0, pinned: !!pinned };
+  };
+  /** Desfaz a fixação: a próxima mensagem começa pela opção 1. */
+  const resetRoute = useCallback((slot: SlotId) => setPins(({ [slot]: _, ...rest }) => rest), []);
+  /** Testa a opção 1 de verdade e só volta a ela se responder. */
+  const revalidate = useCallback(
+    async (slot: SlotId): Promise<AiStatus | null> => {
+      const first = queueOf(latest.current, slot)[0];
+      if (!first) return null;
+      const result = await test(first);
+      if (result.status === "ok") resetRoute(slot);
+      return result;
+    },
+    [test, resetRoute]
+  );
   const can = useCallback((slot: SlotId) => queueOf(latest.current, slot).length > 0, []);
 
   const statusOf = (ai: AiConfig): AiStatus | null => (statuses[ai.id]?.of === connection(ai) ? statuses[ai.id] : null);
@@ -118,6 +145,7 @@ export function useAiSystem() {
       // vídeo sem modelo de vídeo vira roteiro; no áudio, a pergunta por texto é respondida por um modelo de conversa
       const textQueue = slot === "video" || slot === "audio" ? queueOf(s, "chat") : [];
       if (!q.length && !textQueue.length) throw new AnswerError(explainEmpty(flattenProviders(s.providers, null), { freeOnly: s.freeOnly, slot, choice: s.slots[slot] }), [], false);
+      const pin = (slot: SlotId, queue: AiConfig[], ai: AiConfig | null) => setPins((p) => pinWinner(p, slot, signature(queueOf(s, slot)), queue, ai));
       const result = await answer({
         slot,
         queue: q,
@@ -128,6 +156,11 @@ export function useAiSystem() {
         messages,
         signal,
         forced: forcedFailure(),
+        // sem Auto-Fallback, só a opção 1 responde
+        arrange: s.autoFallback ? (slot, queue) => routeFrom(queue, latestPins.current[slot], s.slots[slot].mode) : undefined,
+        optionOf: (slot, ai) => queueOf(s, slot).findIndex((a) => a.id === ai.id) + 1,
+        onWinner: (slot, queue, ai) => s.autoFallback && pin(slot, queue, ai),
+        onExhausted: (slot, queue) => pin(slot, queue, null),
         onProgress,
         onFailure: (ai, event) => {
           setLog((l) => [event, ...l].slice(0, LOG_MAX));
@@ -137,7 +170,6 @@ export function useAiSystem() {
       const { firstTokenMs, tokensPerSecond } = result;
       setStatus(result.ai, { status: "ok", ms: Math.round(firstTokenMs ?? result.totalMs), message: "" });
       if (firstTokenMs !== undefined) {
-        if (slot === s.slot) setFallbackId(!q.length || result.ai.id === q[0].id ? null : result.ai.id);
         setSamples((x) => [{ latencyMs: firstTokenMs, tokensPerSecond }, ...x].slice(0, SAMPLES_MAX));
       }
       readMemory(result.ai);
@@ -146,9 +178,8 @@ export function useAiSystem() {
     [readMemory, setStatus]
   );
 
-  const fallback = queue.find((a) => a.id === fallbackId);
-  const active = fallback ?? queue[0] ?? null;
-  const route: Route = !active ? "offline" : fallback ? "fallback" : active.adapter === "ollama" ? "local" : "cloud";
+  const { active, pinned } = routeOf(settings.slot);
+  const route: Route = !active ? "offline" : pinned ? "fallback" : active.adapter === "ollama" ? "local" : "cloud";
 
   const metrics: Metrics = {
     latencyMs: avg(samples.map((x) => x.latencyMs)),
@@ -158,7 +189,7 @@ export function useAiSystem() {
 
   const clearLog = useCallback(() => setLog([]), []);
 
-  return { settings, update, queue, queueFor, can, active, route, test, testKey, statusOf, metrics, log, clearLog, ask };
+  return { settings, update, queue, queueFor, can, active, route, routeOf, resetRoute, revalidate, test, testKey, statusOf, metrics, log, clearLog, ask };
 }
 
 export type AiSystem = ReturnType<typeof useAiSystem>;

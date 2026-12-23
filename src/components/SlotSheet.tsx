@@ -6,6 +6,8 @@ import { move } from "../state/settings";
 import type { AiSystem } from "../state/useAiSystem";
 import type { ScreenNav } from "../state/useScreenNav";
 import { cn } from "../utils/cn";
+import { StatusLine } from "./AiQueue";
+import { routeName } from "./AnswerCard";
 import { ArrowDownIcon, ArrowUpIcon, CheckIcon, CloseIcon, PlusIcon } from "./icons";
 import { Chip, IconAction, Sheet, TierBadge } from "./ui";
 
@@ -16,7 +18,32 @@ const rest = (n: number) => (n > 1 ? ` +${n - 1}` : "");
 export function slotSummary(system: AiSystem, id: SlotId) {
   const queue = system.queueFor(id);
   const mode = system.settings.slots[id].mode === "auto" ? "Auto" : "Manual";
+  const { active, pinned, option } = system.routeOf(id);
+  if (pinned) return `${mode} · opt-${option} ativa: ${active!.model}`;
   return `${mode} · ${queue.length ? `${queue[0].model}${rest(queue.length)}` : id === "video" ? "sem modelo: roteiro e prompt" : "nenhum modelo disponível"}`;
+}
+
+/** Aparece quando a opção 1 falhou e outra foi fixada no lugar dela. */
+function RouteCard({ id, system }: { id: SlotId; system: AiSystem }) {
+  const { active, first, option, pinned } = system.routeOf(id);
+  if (!pinned) return null;
+  const status = system.statusOf(first!);
+  const testing = status?.status === "testing";
+  return (
+    <section aria-label="Rota ativa" className="mt-[10px] rounded-[10px] border border-[#e5a93d]/30 bg-[#e5a93d]/[0.07] px-[11px] py-[9px]">
+      <p className="text-[12px] leading-[16px] text-[#f1f1f3] [overflow-wrap:anywhere]">
+        Ativo: {routeName(active!.name, active!.model)} <span className="whitespace-nowrap text-[#e8c786]">· opt-{option}</span>
+      </p>
+      <p className={cn(HINT, "mt-[2px] [overflow-wrap:anywhere]")}>A opção 1, {routeName(first!.name, first!.model)}, falhou. As próximas mensagens continuam nesta.</p>
+      <StatusLine status={status} />
+      <div className="mt-[8px] flex flex-wrap gap-[6px]">
+        <Chip disabled={testing} onClick={() => void system.revalidate(id)}>
+          {testing ? "Testando opção 1…" : "Revalidar opção 1"}
+        </Chip>
+        <Chip onClick={() => system.resetRoute(id)}>Voltar ao topo da fila</Chip>
+      </div>
+    </section>
+  );
 }
 
 function ModelName({ ai, note }: { ai: AiConfig; note?: string | null }) {
@@ -47,6 +74,7 @@ export function SlotSheet({ id, system, onClose }: { id: SlotId; system: AiSyste
   return (
     <Sheet title={slot.name} onClose={onClose}>
       <p className={HINT}>{slot.description}</p>
+      <RouteCard id={id} system={system} />
       <div className="mt-[10px] flex gap-[6px]">
         <Chip active={choice.mode === "auto"} onClick={() => set({ mode: "auto" })}>
           Auto (Melhor disponível)
@@ -115,6 +143,7 @@ export function SlotPicker({ system, nav }: { system: AiSystem; nav: ScreenNav }
   const { slot } = system.settings;
   return (
     <Sheet title="Modo do chat" onClose={nav.back}>
+      <RouteCard id={slot} system={system} />
       <ul className="divide-y divide-white/[0.08]">
         {SLOTS.map((s) => (
           <li key={s.id}>

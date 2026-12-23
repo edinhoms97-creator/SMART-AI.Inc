@@ -23,8 +23,20 @@ const KIND_LABEL: Record<FailureEvent["kind"], string> = {
   config: "Configuração",
 };
 export const failureLabel = (e: FailureEvent) => (e.status ? `HTTP ${e.status}` : KIND_LABEL[e.kind]) + (e.simulated ? " (simulado)" : "");
-/** "Gemini · gemini-3.5-flash-lite" */
-export const failureSource = (e: FailureEvent) => (e.name && e.name !== e.from ? `${e.name} · ${e.from}` : e.from);
+/** "Gemini opt-1" */
+const optionName = (name: string, option: number | undefined) => (option ? `${name} opt-${option}` : name);
+/** "Gemini opt-1 (gemini-3.5-flash-lite)" */
+export const failureSource = (e: FailureEvent) => (e.name && e.name !== e.from ? `${optionName(e.name, e.option)} (${e.from})` : optionName(e.from, e.option));
+/** "Gemini / gemini-3.5-flash-lite" */
+export const routeName = (name: string | undefined, model: string | undefined) => (name && model && name !== model ? `${name} / ${model}` : (model ?? name ?? ""));
+
+/** O que está acontecendo agora, com o modelo que está sendo chamado. */
+function pendingText(m: Msg) {
+  const current = routeName(m.ai, m.model);
+  if (m.retryInMs) return `${optionName(m.ai ?? "", m.option)}: ${m.retryAfter?.status ?? "sobrecarga"} · repetindo uma vez ${current}…`;
+  if (m.after && !m.text) return `${optionName(m.after.name ?? m.after.from, m.after.option)}: ${m.after.status ?? failureLabel(m.after)} · tentando opt-${m.option}: ${current}…`;
+  return `${PHASE_LABEL[m.phase ?? "responder"]}${current && ` · ${current}`}`;
+}
 
 const PHASE_LABEL = { planejar: "Planejando…", executar: "Executando o plano…", responder: "Gerando resposta…", desenhar: "Gerando imagem…", filmar: "Gerando vídeo… pode levar alguns minutos", transcrever: "Ouvindo o áudio…", falar: "Gerando a voz…" };
 
@@ -39,9 +51,12 @@ interface Props {
   onAsText: () => void;
   onExpand: () => void;
   onNotice: (message: string) => void;
+  /** Só na última resposta, enquanto outra opção responde no lugar da 1. */
+  onRevalidate?: () => void;
+  revalidating?: boolean;
 }
 
-export function AnswerCard({ m, onRegen, onSave, onEnableFallback, onConfigure, onContinue, onAsText, onExpand, onNotice }: Props) {
+export function AnswerCard({ m, onRegen, onSave, onEnableFallback, onConfigure, onContinue, onAsText, onExpand, onNotice, onRevalidate, revalidating }: Props) {
   const { state, copy } = useCopy();
   // só com a resposta pronta: durante a geração o código ainda está incompleto
   const web = useMemo(() => (m.status === "done" ? webProject(m.text) : null), [m.status, m.text]);
@@ -74,7 +89,7 @@ export function AnswerCard({ m, onRegen, onSave, onEnableFallback, onConfigure, 
         </div>
       )}
 
-      {m.text && !(error && attempts.length) && (error ? <p className="text-[13.5px] leading-[19px] text-[#ececee] [overflow-wrap:anywhere]">{m.text}</p> : web ? (
+      {m.text && !(error && attempts.at(-1)?.detail === m.text) && (error ? <p className="text-[13.5px] leading-[19px] text-[#ececee] [overflow-wrap:anywhere]">{m.text}</p> : web ? (
         <>
           {web.before && <Markdown text={web.before} onNotice={onNotice} />}
           <WebCard key={m.text} id={m.id} project={web} onExpand={onExpand} />
@@ -94,11 +109,7 @@ export function AnswerCard({ m, onRegen, onSave, onEnableFallback, onConfigure, 
             ))}
           </span>
           <span className="min-w-0 [overflow-wrap:anywhere]">
-            {m.retryInMs
-              ? `${m.ai} recusou por excesso de uso ou instabilidade. Nova tentativa em ${Math.ceil(m.retryInMs / 1000)}s…`
-              : m.after && !m.text
-                ? `${m.after.name ?? m.after.from}: ${failureLabel(m.after)} · tentando ${m.ai}…`
-                : PHASE_LABEL[m.phase ?? "responder"]}
+            {pendingText(m)}
           </span>
         </div>
       )}
@@ -106,7 +117,7 @@ export function AnswerCard({ m, onRegen, onSave, onEnableFallback, onConfigure, 
       {!pending && (
         <>
           {attempts.length > 0 && (
-            <ol aria-label="Tentativas" className={cn("text-[#86868b] [overflow-wrap:anywhere]", error ? "space-y-[7px] text-[12px] leading-[16px]" : "mt-2 space-y-[3px] text-[10.5px] leading-[14px]")}>
+            <ol aria-label="Tentativas" className={cn("text-[#86868b] [overflow-wrap:anywhere]", error && attempts.at(-1)?.detail !== m.text && "mt-2", error ? "space-y-[7px] text-[12px] leading-[16px]" : "mt-2 space-y-[3px] text-[10.5px] leading-[14px]")}>
               {attempts.map((e, i) => (
                 <li key={i}>
                   <span className={error ? "block text-[#ececee]" : "text-[#a9a9ae]"}>
@@ -114,7 +125,7 @@ export function AnswerCard({ m, onRegen, onSave, onEnableFallback, onConfigure, 
                     {failureSource(e)}
                     {!error && ": "}
                   </span>
-                  <span className={cn(error && "text-[#d99a86]")}>{e.detail}</span>
+                  <span className={cn(error && "text-[#d99a86]")}>{e.detail}{!!e.tries && ` (${e.tries} tentativas)`}</span>
                 </li>
               ))}
             </ol>
@@ -129,8 +140,9 @@ export function AnswerCard({ m, onRegen, onSave, onEnableFallback, onConfigure, 
           )}
           {m.model && (
             <p data-testid="respondido" className="mt-[9px] text-[10.5px] leading-[14px] text-[#7e7e83] [overflow-wrap:anywhere]">
-              {m.slot && `${slotOf(m.slot).short} · `}
-              <span className="text-[#bcbcc1]">{m.ai && m.ai !== m.model ? `${m.ai} · ${m.model}` : m.model}</span>
+              {`${m.slot ? `${slotOf(m.slot).short} · ` : ""}Usando: `}
+              <span className="text-[#bcbcc1]">{routeName(m.ai, m.model)}</span>
+              {!!m.option && m.option > 1 && ` · opt-${m.option}`}
               {m.ms !== undefined && ` · ${(m.ms / 1000).toFixed(1)}\u00a0s`}
             </p>
           )}
@@ -165,6 +177,11 @@ export function AnswerCard({ m, onRegen, onSave, onEnableFallback, onConfigure, 
                   {m.saved ? "Salvo" : "Salvar"}
                 </Chip>
                 {m.truncatedAt !== undefined && <Chip onClick={onContinue}>Continuar</Chip>}
+                {onRevalidate && (
+                  <Chip disabled={revalidating} onClick={onRevalidate}>
+                    {revalidating ? "Testando opção 1…" : "Revalidar opção 1"}
+                  </Chip>
+                )}
               </>
             )}
           </div>

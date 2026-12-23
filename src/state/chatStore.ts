@@ -33,10 +33,14 @@ export interface Msg {
   /** Última falha antes do modelo atual assumir. */
   after?: FailureEvent;
   retryInMs?: number;
+  /** Por que o mesmo modelo será chamado de novo. */
+  retryAfter?: { status?: number };
   plan?: string;
   /** IA em uso: nome de exibição e modelo. */
   ai?: string;
   model?: string;
+  /** Posição na fila de quem respondeu, a partir de 1. */
+  option?: number;
   events?: FailureEvent[];
   ms?: number;
   /** Cortada neste teto de tokens; 0 = no máximo do próprio modelo. */
@@ -227,19 +231,22 @@ export class ChatStore {
     this.running.set(id, ctl);
     this.emit();
     const { ask } = this.system();
-    const own = this.load(id).find((m) => m.id === answerId)?.slot ?? "chat";
-    // o que falta de um roteiro ou de uma resposta falada é texto
-    const slot = base && (own === "video" || own === "audio") ? "chat" : own;
-    const whole = (more: string) => (base ? joinContinuation(base.text, more) : more);
-    const context = buildContext(this.load(id), answerId);
-    if (base) context.push({ role: "assistant", content: base.text }, { role: "user", content: CONTINUE });
     let partial = "";
-    let result: Partial<Msg>;
-    try {
+    const failures: FailureEvent[] = [];
+    const whole = (more: string) => (base ? joinContinuation(base.text, more) : more);
+
+    const work = async (): Promise<Partial<Msg>> => {
+      const own = this.load(id).find((m) => m.id === answerId)?.slot ?? "chat";
+      // o que falta de um roteiro ou de uma resposta falada é texto
+      const slot = base && (own === "video" || own === "audio") ? "chat" : own;
+      const context = buildContext(this.load(id), answerId);
+      if (base) context.push({ role: "assistant", content: base.text }, { role: "user", content: CONTINUE });
       const messages = context.some((m) => m.refs) ? await loadMedia(context) : context;
       const r = await ask(messages, ctl.signal, (p) => {
+        if (this.running.get(id) !== ctl) return; // já encerrada: nada volta a “tentando…”
         partial = p.phase === "planejar" ? "" : p.text;
-        this.patch(id, answerId, { phase: p.phase, ai: p.ai.name, text: whole(partial), retryInMs: p.retryInMs, ...(p.after ? { after: p.after } : {}) }, false);
+        if (p.after && !failures.includes(p.after)) failures.push(p.after);
+        this.patch(id, answerId, { phase: p.phase, ai: p.ai.name, model: p.ai.model, option: p.option, text: whole(partial), retryInMs: p.retryInMs, retryAfter: p.retryAfter && { status: p.retryAfter.status }, ...(p.after ? { after: p.after } : {}) }, false);
       }, { slot, continuing: !!base });
       const alive = this.lib.conversations.some((c) => c.id === id);
       const keep = async (blob: Blob | undefined) => {
@@ -249,7 +256,7 @@ export class ChatStore {
         return key;
       };
       const images = r.images && (await Promise.all(r.images.map((blob) => keep(blob) as Promise<string>)));
-      result = {
+      return {
         status: "done",
         text: whole(r.text),
         images,
@@ -259,20 +266,31 @@ export class ChatStore {
         plan: r.plan ?? base?.plan,
         ai: r.ai.name,
         model: r.ai.model,
+        option: r.option,
         events: r.events,
         ms: r.totalMs + (base?.ms ?? 0),
         truncatedAt: r.truncated ? (r.limit ?? 0) : undefined,
       };
+    };
+    // parar encerra na hora, mesmo que a camada de rede não obedeça ao cancelamento
+    const stopped = new Promise<never>((_, reject) => ctl.signal.addEventListener("abort", () => reject(ctl.signal.reason), { once: true }));
+
+    let result: Partial<Msg>;
+    try {
+      result = await Promise.race([work(), stopped]);
     } catch (e) {
-      if (base) result = { status: "done", ai: base.ai, text: ctl.signal.aborted ? whole(partial) : base.text, continueError: ctl.signal.aborted ? undefined : errorText(e) };
-      else if (ctl.signal.aborted) result = partial ? { status: "done", text: partial } : { status: "error", text: "Geração interrompida." };
+      const nobody = { ai: undefined, model: undefined, option: undefined };
+      if (base) result = { status: "done", ai: base.ai, model: base.model, option: base.option, text: ctl.signal.aborted ? whole(partial) : base.text, continueError: ctl.signal.aborted ? undefined : errorText(e) };
+      else if (ctl.signal.aborted) result = partial ? { status: "done", text: partial, events: failures } : { ...nobody, status: "error", text: "Geração interrompida.", events: failures };
       else {
         const a = e instanceof AnswerError ? e : null;
-        result = { status: "error", text: errorText(e), events: a?.events, fallbackDisabled: a?.fallbackDisabled };
+        result = { ...nobody, status: "error", text: errorText(e), events: a?.events ?? failures, fallbackDisabled: a?.fallbackDisabled };
       }
     }
     this.running.delete(id);
-    this.patch(id, answerId, result);
+    ctl.abort(); // nada da requisição continua aberto
+    this.patch(id, answerId, { phase: undefined, after: undefined, retryInMs: undefined, retryAfter: undefined, ...result });
+    this.emit();
   }
 
   readonly send = (raw: string, attachment?: Attachment, draw = false) => {

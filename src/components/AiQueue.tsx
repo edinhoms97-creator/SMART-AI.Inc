@@ -69,6 +69,7 @@ function KeyRow({ provider: p, index, total, system, onEdit }: { provider: Provi
                 <div className="flex min-h-[18px] items-center gap-[6px]">
                   <span className={cn("min-w-0 truncate text-[11px] leading-[15px]", !missing && tierBlock(a, freeOnly) ? "text-[#7e7e83]" : "text-[#d2d2d5]")}>{a.model}</span>
                   <TierBadge tier={paid ? "paid" : "free"} />
+                  {system.active?.id === a.id && <span className="shrink-0 text-[9.5px] text-[#9fdcb6]">em uso</span>}
                   {status?.status === "testing" && <SpinnerIcon size={10} className="shrink-0" />}
                 </div>
                 {paid && !freeOnly && (

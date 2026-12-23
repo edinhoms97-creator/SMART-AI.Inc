@@ -35,6 +35,8 @@ const DELIVERY = [
 const calls = [];
 let received; // conteúdo da última mensagem
 let sent; // corpo da última chamada
+let down = 429; // como o modelo Cota falha; 0 = responde
+let allDown = false;
 /** 1 s de silêncio. */
 const WAV = Buffer.alloc(44 + 16000);
 WAV.write("RIFF", 0);
@@ -52,7 +54,8 @@ const fake = http.createServer((req, res) => {
     const { model, messages } = body;
     calls.push(model);
     sent = body;
-    if (model === "Cota") return res.writeHead(429, cors).end(JSON.stringify({ error: { message: "cota do modelo esgotada" } }));
+    if (model === "Cota" && down) return res.writeHead(down, cors).end(JSON.stringify({ error: { message: down === 503 ? "The model is overloaded" : "cota do modelo esgotada" } }));
+    if (model === "Gratis" && allDown) return res.writeHead(429, cors).end(JSON.stringify({ error: { message: "cota do modelo esgotada" } }));
     res.writeHead(200, cors);
     if (req.url.endsWith("/audio/speech")) return res.end(WAV);
     if (req.url.endsWith("/images/generations")) return res.end(JSON.stringify({ data: [{ b64_json: PNG }] }));
@@ -231,7 +234,7 @@ try {
   assert.deepEqual(calls, ["Cota", "Gratis"], "429 no 1º modelo leva ao 2º da mesma chave, sem chamar a paga");
   assert(!("max_tokens" in sent), "no automático, nenhum teto é enviado");
   const footer = await page.getByTestId("respondido").last().innerText();
-  assert.match(footer, /^Chat · Gratuita · Gratis · \d+\.\d\ss$/);
+  assert.match(footer, /^Chat · Usando: Gratuita \/ Gratis · opt-2 · \d+\.\d\ss$/);
   report(`Rotação na mesma chave: 429 em "Cota", respondido por "${footer}"; a chave Paga, 1ª da fila, não foi chamada; sem max_tokens no automático`);
   await seen("Copiado!", () => page.getByLabel("Copiar mensagem").last().click());
   await page.getByLabel("Mensagem", { exact: true }).click();
@@ -289,6 +292,46 @@ try {
   report("Anexos: PDF, PDF digitalizado (como imagem), Word, Excel e ZIP lidos no aparelho e enviados à IA");
   await shot("9-anexos");
 
+  // rota fixada, 503 com uma só repetição, revalidação e fila esgotada
+  const since = () => calls.splice(0);
+  since();
+  await ask("continua no que respondeu?");
+  assert.deepEqual(since(), ["Gratis"], "o modelo que falhou não pode ser chamado de novo");
+  down = 503;
+  await tap(page.getByRole("button", { name: "Revalidar opção 1" }));
+  await page.getByText("Opção 1 ainda falha (HTTP 503)").waitFor();
+  assert.deepEqual(since(), ["Cota"]);
+  await page.getByRole("button", { name: /^Modelo ativo/ }).click();
+  const active = page.getByRole("region", { name: "Rota ativa" });
+  assert.match(await active.innerText(), /Ativo: Gratuita \/ Gratis[\s\S]*A opção 1, Gratuita \/ Cota, falhou/);
+  await page.waitForTimeout(500);
+  await shot("9b-rota");
+  await active.getByText("Voltar ao topo da fila").click();
+  await active.waitFor({ state: "detached" });
+  await page.getByLabel("Fechar", { exact: true }).or(page.getByText("Fechar", { exact: true })).first().click();
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+  await ask("e com 503?");
+  assert.deepEqual(since(), ["Cota", "Cota", "Gratis"], "503: uma repetição e segue");
+  assert.match(await page.getByLabel("Tentativas").last().innerText(), /^Gratuita opt-1 \(Cota\): HTTP 503: The model is overloaded \(2 tentativas\)$/);
+  allDown = true;
+  await page.getByLabel("Mensagem", { exact: true }).fill("todas fora");
+  await page.getByLabel("Enviar").click();
+  await page.getByText("Sem resposta · 2 tentativas").waitFor();
+  await page.getByLabel("Enviar").waitFor({ timeout: 3000 }); // o botão de parar sumiu
+  assert.equal(await page.getByText(/tentando opt-/).count(), 0);
+  assert.deepEqual(since(), ["Gratis", "Cota", "Cota"], "a fila é percorrida uma vez só");
+  allDown = false;
+  await ask("voltou?");
+  assert.deepEqual(since(), ["Cota", "Cota", "Gratis"], "depois de esgotar, recomeça do topo");
+  down = 0;
+  await tap(page.getByRole("button", { name: "Revalidar opção 1" }));
+  await page.getByText("Opção 1 respondeu: voltou a Cota").waitFor();
+  since();
+  await ask("quem responde agora?");
+  assert.deepEqual(since(), ["Cota"]);
+  down = 429;
+  report("Rota fixada: quem respondeu continua; 503 repete uma vez e avança; fila esgotada encerra com o resumo; Revalidar opção 1 volta ao topo");
+
   const mode = async (name) => {
     await page.getByRole("button", { name: /^Modo do chat/ }).click();
     await page.getByRole("dialog").getByRole("button", { name: new RegExp(`^${name}`) }).click();
@@ -296,7 +339,7 @@ try {
   };
   await mode("Code");
   await ask("crie uma tela");
-  assert.match(await page.getByTestId("respondido").last().innerText(), /^Code · Gratuita · Gratis/);
+  assert.match(await page.getByTestId("respondido").last().innerText(), /^Code · Usando: Gratuita \/ Gratis/);
   const card = page.getByLabel("Preview da interface");
   const frame = card.frameLocator("iframe");
   await page.waitForTimeout(800); // rolagem até a resposta
@@ -327,7 +370,7 @@ try {
 
   await mode("Chatbot");
   await ask("Gere uma imagem de um gato");
-  assert.match(await page.getByTestId("respondido").last().innerText(), /^Imagem · Pintora · Quadro/);
+  assert.match(await page.getByTestId("respondido").last().innerText(), /^Imagem · Usando: Pintora \/ Quadro/);
   await page.getByAltText("Imagem gerada pela IA").waitFor();
   await seen("Imagem salva na galeria", () => page.getByText("Salvar imagem").click());
   const saved = (await device.shell("content query --uri content://media/external/images/media --projection relative_path:_display_name:_size:is_pending")).toString();

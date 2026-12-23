@@ -130,8 +130,12 @@ export async function requestBlob(req: Req): Promise<Blob> {
     if (timedOut) throw new ProviderError("timeout", `Timeout: sem resposta em ${req.timeoutMs / 1000}s`);
     if (!Capacitor.isNativePlatform()) throw networkError(req.url);
     // sem CORS no servidor: a camada nativa baixa e devolve base64
-    const res = await CapacitorHttp.request({ url: req.url, method: payload(req).method, headers: jsonHeaders(req), data: req.body, responseType: "blob", connectTimeout: req.timeoutMs, readTimeout: req.timeoutMs }).catch(() => {
-      throw networkError(req.url);
+    // ela não aceita cancelamento: parar ou estourar o tempo só deixa de esperar por ela
+    const stopped = new Promise<never>((_, reject) => ctl.signal.addEventListener("abort", () => reject(ctl.signal.reason), { once: true }));
+    const native = CapacitorHttp.request({ url: req.url, method: payload(req).method, headers: jsonHeaders(req), data: req.body, responseType: "blob", connectTimeout: req.timeoutMs, readTimeout: req.timeoutMs });
+    const res = await Promise.race([native, stopped]).catch((err) => {
+      if (req.signal?.aborted) throw err;
+      throw timedOut ? new ProviderError("timeout", `Timeout: sem resposta em ${req.timeoutMs / 1000}s`) : networkError(req.url);
     });
     if (res.status >= 400) throw toHttpError(res.status, typeof res.data === "string" ? res.data : JSON.stringify(res.data));
     const type = Object.entries(res.headers ?? {}).find(([k]) => k.toLowerCase() === "content-type")?.[1] ?? "";

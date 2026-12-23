@@ -1,6 +1,7 @@
 import { CODER } from "./caps";
 import { missingField } from "./catalog";
 import { wantsImage } from "./images";
+import { sameProvider } from "./routes";
 import { tierBlock } from "./tier";
 import type { AiConfig, Capability } from "./types";
 
@@ -45,15 +46,16 @@ export interface QueueOptions {
 }
 
 /**
- * Quem será chamado, em ordem. Manual: a lista do usuário. Auto: as chaves na ordem do usuário e,
- * dentro de cada uma, os modelos especializados no slot antes dos demais.
+ * Quem será chamado, em ordem. Manual: a lista do usuário. Auto: os provedores na ordem do usuário,
+ * com as chaves de um mesmo provedor juntas e, em cada chave, os especializados no slot primeiro.
  */
 export function buildQueue(ais: AiConfig[], { freeOnly, slot = "chat", choice, withImage }: QueueOptions): AiConfig[] {
   const usable = ais.filter((a) => a.enabled && !missingField(a) && a.caps.includes(slot) && !tierBlock(a, freeOnly));
   let queue: AiConfig[];
   if (choice?.mode === "manual") queue = choice.order.flatMap((id) => usable.find((a) => a.id === id) ?? []);
   else {
-    const keys = [...new Set(usable.map((a) => a.keyId))];
+    const providers = usable.filter((a, i) => usable.findIndex((b) => sameProvider(a, b)) === i);
+    const keys = [...new Set(providers.flatMap((p) => usable.filter((a) => sameProvider(a, p))).map((a) => a.keyId))];
     queue = keys.flatMap((k) => {
       const own = usable.filter((a) => a.keyId === k);
       return [...own.filter((a) => specialist(a, slot)), ...own.filter((a) => !specialist(a, slot))];

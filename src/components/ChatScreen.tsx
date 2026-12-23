@@ -11,7 +11,7 @@ import { deleteImage, readImage, saveImage } from "../utils/imageStore";
 import { matches } from "../utils/search";
 import { startDictation } from "../utils/speech";
 import { webProject } from "../web/project";
-import { AnswerCard } from "./AnswerCard";
+import { AnswerCard, routeName } from "./AnswerCard";
 import { HistoryDrawer } from "./HistoryDrawer";
 import { CheckIcon, ChevronDownIcon, ClipIcon, CloseIcon, CopyIcon, GearIcon, ImageIcon, MenuIcon, MicIcon, SearchIcon, SendIcon, StopIcon } from "./icons";
 import { StatusBar } from "./Phone";
@@ -139,6 +139,12 @@ export function ChatScreen({ system, nav, onOpenSettings }: { system: AiSystem; 
     setQuery(null);
   };
 
+  const revalidate = async (id: SlotId) => {
+    const first = system.routeOf(id).first!;
+    const result = await system.revalidate(id);
+    show(result?.status === "ok" ? `Opção 1 respondeu: voltou a ${first.model}` : `Opção 1 ainda falha (${result?.message.match(/^(HTTP \d+|Timeout|Sem conexão)/)?.[0] ?? "motivo em Modo do chat"})`);
+  };
+
   const pickExample = (prompt: string) => {
     if (busy) return show("Aguarde a resposta atual");
     setInput(prompt);
@@ -188,6 +194,7 @@ export function ChatScreen({ system, nav, onOpenSettings }: { system: AiSystem; 
   const expanded = useMemo(() => (expandedText ? webProject(expandedText) : null), [expandedText]);
   const { active, route } = system;
   const { slot } = system.settings;
+  const { first, pinned } = system.routeOf(slot);
   // no modo Imagem o atalho não faz falta
   const canDraw = slot !== "image" && system.can("image");
   const visible = query ? messages.filter((m) => matches(query, m.text, m.attachment?.name, m.ai, m.model)) : messages;
@@ -243,13 +250,16 @@ export function ChatScreen({ system, nav, onOpenSettings }: { system: AiSystem; 
 
         <div className="absolute inset-x-4 top-[calc(147px+var(--shift))] flex items-center gap-[9px]">
           <span className="shrink-0 text-[14px] leading-[24px] text-[#6c6c71]">Modelo Ativo</span>
-          <span
+          <button
+            type="button"
+            aria-label={active ? `Modelo ativo: ${routeName(active.name, active.model)}` : "Nenhum modelo ativo"}
+            onClick={() => nav.openSheet("slots")}
             className="flex h-[24px] min-w-0 items-center gap-[6px] rounded-full border border-black/[0.1] bg-white/60 px-[10px] text-[12px] font-medium text-[#2a2a2d] backdrop-blur"
             style={{ boxShadow: "inset 0 1px 0 rgba(255,255,255,.9)" }}
           >
             <span className="h-[7px] w-[7px] shrink-0 rounded-full transition-colors" style={{ background: ROUTE_DOT[route] }} />
-            <span className="truncate">{active?.name ?? "Nenhum"}</span>
-          </span>
+            <span className="truncate">{pinned && active!.name === first!.name ? active!.model : (active?.name ?? "Nenhum")}</span>
+          </button>
           <button
             type="button"
             aria-label={`Modo do chat: ${slotOf(slot).name}`}
@@ -288,6 +298,9 @@ export function ChatScreen({ system, nav, onOpenSettings }: { system: AiSystem; 
                   onAsText={() => regenerate(m.id, { asText: true })}
                   onExpand={() => nav.openSheet(`preview:${m.id}`)}
                   onNotice={show}
+                  {...(!busy && m === messages.at(-1) && m.slot && system.routeOf(m.slot).pinned
+                    ? { onRevalidate: () => void revalidate(m.slot!), revalidating: system.statusOf(system.routeOf(m.slot).first!)?.status === "testing" }
+                    : {})}
                 />
               )}
             </div>

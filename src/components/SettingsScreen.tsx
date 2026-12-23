@@ -206,7 +206,7 @@ export function SettingsScreen({ system, nav, bleed }: { system: AiSystem; nav: 
 
             <Card title="Fila de IAs" terms={`free pago gratuito permitir pagos imagem provedor modelo api key chave ordem prioridade rotação timeout adicionar ${settings.providers.map((p) => `${p.name} ${p.models.map((m) => m.model).join(" ")}`).join(" ")}`} className="pb-[13px] pt-[14px]">
               <CardTitle>Fila de IAs</CardTitle>
-              <p className={cn(DESC, "mt-[5px]")}>Se um modelo falhar, responde o próximo da mesma chave e, depois, a próxima chave</p>
+              <p className={cn(DESC, "mt-[5px]")}>Se um falhar, tenta os do mesmo provedor e depois os outros. Quem responder fica ativo</p>
               <AiQueue system={system} nav={nav} />
             </Card>
 
@@ -284,7 +284,7 @@ export function SettingsScreen({ system, nav, bleed }: { system: AiSystem; nav: 
                   {(showAllLog ? log : log.slice(0, 4)).map((e, i) => (
                     <li key={`${e.at}-${i}`} className="py-[7px] text-[11px] leading-[15px] [overflow-wrap:anywhere]">
                       <div className="flex justify-between gap-2">
-                        <span className="text-[#e8c786]">{failureLabel(e)}</span>
+                        <span className="text-[#e8c786]">{failureLabel(e)}{!!e.tries && ` · ${e.tries} tentativas`}</span>
                         <span className="shrink-0 text-[10.5px] tabular-nums text-[#7e7e83]">{time(e.at)}</span>
                       </div>
                       <div className="text-[#d2d2d5]">

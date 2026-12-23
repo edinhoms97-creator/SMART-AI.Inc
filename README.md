@@ -39,7 +39,7 @@ O seletor no topo do chat escolhe o modo; em **Especialidades**, nas Configuraç
 | Visão / OCR | Lê imagens, prints e documentos digitalizados |
 | Áudio / Voz | Transcreve o áudio anexado e responde com voz, se houver um modelo TTS |
 
-- **Auto (Melhor disponível):** as chaves na ordem da fila e, dentro de cada uma, os modelos especializados no modo primeiro.
+- **Auto (Melhor disponível):** os provedores na ordem da fila, com as chaves de um mesmo provedor juntas e, dentro de cada uma, os modelos especializados no modo primeiro.
 - **Manual:** só os modelos escolhidos, na ordem definida por você.
 
 ### Tokens de saída
@@ -65,12 +65,24 @@ Um modelo Pago só é chamado com **Permitir Pagos** ligado nele. Trocar o model
 
 ### Fallback
 
-Se um modelo falha (402, 429, 5xx, timeout etc.), o motivo real é registrado e o próximo modelo **da mesma chave** é chamado na hora; depois dele, a próxima chave da fila. Os demais modelos só são pulados quando teriam a mesma falha:
+Quando um modelo falha, o motivo real é registrado e o próximo é chamado na hora, nesta ordem: demais modelos da mesma chave, outras chaves do mesmo provedor (mesma Base URL) e, por fim, o próximo provedor da fila. No modo Manual vale exatamente a ordem escolhida.
 
-- chave inválida (401) ou servidor inacessível: pula a chave;
-- limite diário dos modelos gratuitos do OpenRouter: pula os `:free` daquela chave.
+| Falha | O que acontece |
+| --- | --- |
+| 503 ou 529 (sobrecarga) | uma repetição no mesmo modelo, após 400 a 800 ms; depois avança. Se o provedor pedir uma espera maior, avança direto |
+| 402, 429, timeout e outros erros | avança direto, sem repetir |
+| 401 ou servidor inacessível | avança e pula os outros modelos da chave, que teriam a mesma falha |
+| Limite diário dos gratuitos do OpenRouter | avança e pula os `:free` daquela chave |
 
-Só o último da fila é repetido, até 2 vezes com espera curta, em 429 e 5xx. O rodapé mostra modo, provedor, modelo e tempo (`Code · Groq · openai/gpt-oss-120b · 1.4 s`). Se todos falharem, o card de erro lista cada tentativa.
+A fila é percorrida uma única vez por resposta. Se todos falharem, a geração é encerrada e o card lista cada tentativa.
+
+**Rota ativa.** Se a opção 1 falha e outra responde, essa outra fica ativa naquele modo e atende as próximas mensagens, também depois de fechar o app (`src/ai/routes.ts`). O chip do topo fica amarelo. A opção 1 volta quando:
+
+- você toca em **Revalidar opção 1** (na última resposta ou no chip do topo), que faz uma chamada real e só volta se ela responder;
+- você toca em **Voltar ao topo da fila**, sem teste;
+- a fila muda (ordem, chave, modelos, Free/Pago), ou a rota ativa falha e a opção 1 responde.
+
+O rodapé mostra modo, rota, posição na fila e tempo (`Code · Usando: Groq / openai/gpt-oss-120b · opt-3 · 1.4 s`), e acima dele ficam as opções que falharam (`Gemini opt-1 (gemini-3.8-flash): HTTP 503: …`).
 
 ### Imagens
 
@@ -138,7 +150,7 @@ A skill ativa vira o system prompt da chamada. Com **Dupla passagem**, o modelo 
 
 ## Estrutura
 
-- `src/ai/`: clientes dos provedores, chaves e modelos (`catalog.ts`), capacidades (`caps.ts`), modos (`slots.ts`), rotação (`engine.ts`), limites de tokens (`limits.ts`), vídeo e voz (`media.ts`), skills e simulação de falhas
+- `src/ai/`: clientes dos provedores, chaves e modelos (`catalog.ts`), capacidades (`caps.ts`), modos (`slots.ts`), rotação (`engine.ts`), rota ativa (`routes.ts`), limites de tokens (`limits.ts`), vídeo e voz (`media.ts`), skills e simulação de falhas
 - `src/attach/`: leitura dos arquivos anexados
 - `src/files/`: leitura dos blocos de entrega e montagem de PDF, DOCX, XLSX, imagens e ZIP
 - `src/web/`: extração do código das respostas, montagem do iframe (`frame/` roda dentro dele) e mapeamento

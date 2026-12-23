@@ -68,7 +68,7 @@ const run = (ais: AiConfig[], extra: Partial<Parameters<typeof answer>[0]> = {})
     messages: [{ role: "user", content: "oi" }],
     signal: new AbortController().signal,
     onProgress: (x) => progress.push(x),
-    backoffMs: [],
+    retryMs: 5,
     ...extra,
   });
   return { p, progress };
@@ -94,7 +94,7 @@ describe("fila e fallback", () => {
     const c = await serve(tag("c", openaiOk("resposta da terceira")));
     const log: FailureEvent[] = [];
     const started = Date.now();
-    const r = await run([cloud(a, "Um"), cloud(b, "Dois"), cloud(c, "Três")], { backoffMs: undefined, onFailure: (_ai, e) => log.push(e) }).p;
+    const r = await run([cloud(a, "Um"), cloud(b, "Dois"), cloud(c, "Três")], { retryMs: undefined, onFailure: (_ai, e) => log.push(e) }).p;
     expect(r).toMatchObject({ text: "resposta da terceira", ai: { name: "Três", model: "modelo-Três" } });
     expect(order).toEqual(["a", "b", "c"]);
     expect(Date.now() - started).toBeLessThan(700); // sem esperar o Retry-After: pula na hora
@@ -156,12 +156,14 @@ describe("fila e fallback", () => {
     ]);
   });
 
-  it("sem próxima na fila, repete o 429 uma vez antes de desistir", async () => {
+  it.each([402, 429, 500, 503])("HTTP %i sozinho na fila: só o 503 é repetido, uma única vez", async (code) => {
     let calls = 0;
-    const url = await serve((q, b, r) => (++calls === 1 ? status(429, {}) : openaiOk("na segunda"))(q, b, r));
-    const { p, progress } = run([cloud(url, "a")], { backoffMs: [10] });
-    expect((await p).text).toBe("na segunda");
-    expect(progress.some((x) => x.retryInMs === 10)).toBe(true);
+    const url = await serve((q, b, r) => (calls++, status(code, {})(q, b, r)));
+    const { p, progress } = run([cloud(url, "a")]);
+    const e = (await p.catch((x) => x)) as AnswerError;
+    expect(e.events).toHaveLength(1);
+    expect(calls).toBe(code === 503 ? 2 : 1);
+    expect(progress.filter((x) => x.retryInMs)).toHaveLength(code === 503 ? 1 : 0);
   });
 
   it("IA desligada ou incompleta não é chamada", async () => {
