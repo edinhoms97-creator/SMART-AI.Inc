@@ -225,13 +225,7 @@ try {
   report("Enter do teclado quebra a linha e não envia");
 
   await ask("mande as entregas");
-  await page.evaluate(() => {
-    window.toques = [];
-    for (const type of ["touchstart", "touchend", "mousedown", "mouseup", "click"]) document.addEventListener(type, (e) => window.toques.push(`${type}:${e.target.ariaLabel ?? e.target.tagName}@${Math.round(performance.now())} sel=${getSelection().toString().length} h=${visualViewport.height}`), true);
-  });
-  await seen("Copiado!", () => tap(page.getByLabel("Mensagem para copiar"))).catch(async (e) => {
-    throw new Error(`balão: ${await page.evaluate(() => JSON.stringify([window.toques, document.activeElement?.tagName]))}\n${e.message}`);
-  });
+  await seen("Copiado!", () => tap(page.getByLabel("Mensagem para copiar")));
   await field.click();
   await device.shell("input keyevent 279");
   await page.waitForTimeout(800);
@@ -245,7 +239,8 @@ try {
   const magic = async (name) => (await device.shell(`head -c 4 '${downloads}/${name}' | xxd -p`)).toString().trim();
   assert.deepEqual(await Promise.all(["proposta.pdf", "vendas.xlsx", "logo.png", "kit.zip"].map(magic)), ["25504446", "504b0304", "89504e47", "504b0304"]);
   assert.match((await device.shell(`cat '${downloads}/notas.jsx'`)).toString(), /export const nota = 1;/);
-  assert.match((await device.shell(`unzip -l '${downloads}/kit.zip'`)).toString(), /proposta\.pdf[\s\S]*vendas\.xlsx[\s\S]*logo\.png[\s\S]*notas\.jsx/);
+  const kit = (await device.shell(`unzip -l '${downloads}/kit.zip'`)).toString();
+  assert.deepEqual(kit.match(/\S+\.(pdf|xlsx|png|jsx)$/gm)?.sort(), ["logo.png", "notas.jsx", "proposta.pdf", "vendas.xlsx"], kit);
   report("Balão copia com um toque; PDF, XLSX, PNG, JSX e ZIP salvos em Downloads/Neura AI com o formato certo");
   await shot("8-arquivos");
 
@@ -301,7 +296,7 @@ try {
   await shot("12-imagem");
 } catch (e) {
   await shot("erro").catch(() => undefined);
-  const log = execSync(`adb logcat -d -t 400 | grep -iE "capacitor|chromium|AndroidRuntime|${PKG}" | tail -25 || true`).toString();
+  const log = execSync(`adb logcat -d -t 400 | grep -v "To native\|methodData" | grep -iE "capacitor|chromium|AndroidRuntime|${PKG}" | tail -25 || true`).toString();
   console.log(`::error title=E2E Android::${`${e.stack.slice(0, 1500)}\n${log}`.slice(0, 3500).replace(/%/g, "%25").replace(/\r?\n/g, "%0A")}`);
   process.exitCode = 1;
 } finally {
