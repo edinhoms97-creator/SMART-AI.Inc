@@ -1,20 +1,24 @@
-import type { ProviderId } from "../ai/types";
+import { missingField } from "../ai/catalog";
+import type { AdapterId } from "../ai/types";
 import type { AiSystem } from "../state/useAiSystem";
 import type { ScreenNav } from "../state/useScreenNav";
+import { AiSheet } from "./AiSheet";
 import { HEADER_STYLE } from "./ChatScreen";
+import { PlusIcon } from "./icons";
 import { StatusBar } from "./Phone";
-import { PROVIDER_NAME, ProviderSheet } from "./ProviderSheet";
 import { PrimaryButton } from "./ui";
 
-const OPTIONS: { id: ProviderId; description: string }[] = [
-  { id: "gemini", description: "Nuvem do Google. Precisa de uma API key do AI Studio." },
-  { id: "ollama", description: "Modelos no seu PC ou rede local, sem enviar dados para fora." },
-  { id: "openai", description: "OpenAI, OpenRouter ou qualquer API compatível." },
-];
+const DESCRIPTION: Record<AdapterId, string> = {
+  gemini: "Nuvem do Google. Precisa de uma API key do AI Studio.",
+  openai: "OpenRouter, Groq, OpenAI ou qualquer API compatível.",
+  ollama: "Modelos no seu PC ou rede local, sem enviar dados para fora.",
+};
 
 /** Primeiro uso: conecta ao menos um provedor real antes de conversar. */
 export function Onboarding({ system, nav }: { system: AiSystem; nav: ScreenNav }) {
-  const { targets, update } = system;
+  const { settings, queue, update } = system;
+  const sheet = nav.sheet?.startsWith("ia:") ? nav.sheet.slice(3) : null;
+  const editing = settings.ais.find((a) => a.id === sheet);
   const finish = () => update({ onboarded: true });
   return (
     <div className="absolute inset-0 z-40 flex flex-col bg-[#121213] text-white">
@@ -25,41 +29,44 @@ export function Onboarding({ system, nav }: { system: AiSystem; nav: ScreenNav }
       </header>
       <div className="no-scrollbar flex-1 overflow-y-auto px-4 pb-4 pt-5">
         <div className="space-y-3">
-          {OPTIONS.map(({ id, description }) => {
-            const models = targets.filter((t) => t.provider === id);
+          {settings.ais.map((ai) => {
+            const ready = ai.enabled && !missingField(ai);
             return (
               <button
-                key={id}
+                key={ai.id}
                 type="button"
-                onClick={() => nav.openSheet(id)}
+                onClick={() => nav.openSheet(`ia:${ai.id}`)}
                 className="block w-full rounded-[14px] border border-white/[0.07] bg-[#1b1b1d] px-[13px] py-[12px] text-left transition active:scale-[.99]"
                 style={{ boxShadow: "inset 0 1px 0 rgba(255,255,255,.045)" }}
               >
                 <span className="flex items-center justify-between gap-2">
-                  <span className="text-[14px] font-semibold leading-[17px] text-[#f1f1f3]">{PROVIDER_NAME[id]}</span>
+                  <span className="text-[14px] font-semibold leading-[17px] text-[#f1f1f3]">{ai.name}</span>
                   <span className="flex shrink-0 items-center gap-[5px] text-[10.5px] text-[#86868b]">
-                    <span className="h-[7px] w-[7px] rounded-full" style={{ background: models.length ? "#3dbf6b" : "#6b6b70" }} />
-                    {models.length ? "Conectado" : "Configurar"}
+                    <span className="h-[7px] w-[7px] rounded-full" style={{ background: ready ? "#3dbf6b" : "#6b6b70" }} />
+                    {ready ? "Na fila" : "Configurar"}
                   </span>
                 </span>
                 <span className="mt-[5px] block text-[11px] leading-[15px] text-[#7e7e83] [overflow-wrap:anywhere]">
-                  {models.length ? models.map((t) => t.model).join(" · ") : description}
+                  {ready ? ai.model : DESCRIPTION[ai.adapter]}
                 </span>
               </button>
             );
           })}
+          <button type="button" onClick={() => nav.openSheet("ia:nova")} className="flex h-[36px] w-full items-center justify-center gap-[6px] rounded-full border border-white/[0.1] bg-[#232325] text-[12.5px] text-[#d6d6d9] transition active:scale-[.98]">
+            <PlusIcon size={13} /> Adicionar IA
+          </button>
         </div>
-        <p className="mt-3 text-[10.5px] leading-[14px] text-[#7e7e83]">Com mais de um provedor, o Auto-Fallback assume quando um deles falha.</p>
+        <p className="mt-3 text-[10.5px] leading-[14px] text-[#7e7e83]">Se uma IA falhar, a próxima da fila responde. A ordem pode ser mudada em Configurações.</p>
       </div>
       <div className="shrink-0 px-4 pb-[calc(21px+var(--lift))]">
-        <PrimaryButton onClick={finish} disabled={!targets.length}>
+        <PrimaryButton onClick={finish} disabled={!queue.length}>
           Começar
         </PrimaryButton>
         <button type="button" onClick={finish} className="mt-1 w-full py-1.5 text-[12px] text-[#86868b]">
           Configurar depois
         </button>
       </div>
-      {(nav.sheet === "ollama" || nav.sheet === "gemini" || nav.sheet === "openai") && <ProviderSheet key={nav.sheet} provider={nav.sheet} system={system} onClose={nav.back} />}
+      {(editing || sheet === "nova") && <AiSheet key={sheet} ai={editing} activate system={system} onClose={nav.back} />}
     </div>
   );
 }

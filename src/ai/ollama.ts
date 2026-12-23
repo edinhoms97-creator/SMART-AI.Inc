@@ -34,6 +34,7 @@ export async function ollamaMemory(baseUrl: string): Promise<{ vramGb: number; t
 interface ChatChunk {
   message?: { content?: string };
   error?: string;
+  done_reason?: string;
   eval_count?: number;
   eval_duration?: number;
 }
@@ -46,14 +47,14 @@ export async function chatOllama(baseUrl: string, req: ChatRequest): Promise<Cha
   let last: ChatChunk = {};
   const lines = streamLines({
     url: `${baseUrl}/api/chat`,
-    body: { model: req.model, stream: true, messages: [...(req.system ? [{ role: "system", content: req.system }] : []), ...req.messages] },
+    body: { model: req.model, stream: true, options: { num_predict: req.maxTokens }, messages: [...(req.system ? [{ role: "system", content: req.system }] : []), ...req.messages] },
     signal: req.signal,
     timeoutMs: req.timeoutMs,
   });
   for await (const line of lines) {
     last = JSON.parse(line) as ChatChunk;
-    if (last.error) throw new ProviderError("5xx", last.error);
+    if (last.error) throw new ProviderError("5xx", `Ollama: ${last.error}`);
     out.push(last.message?.content);
   }
-  return out.finish(last.eval_count, (last.eval_duration ?? 0) / 1e9);
+  return out.finish({ tokens: last.eval_count, seconds: (last.eval_duration ?? 0) / 1e9, truncated: last.done_reason === "length" });
 }

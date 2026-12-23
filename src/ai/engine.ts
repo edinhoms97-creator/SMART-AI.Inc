@@ -1,78 +1,32 @@
-import type { Settings } from "../state/settings";
-import { chatGemini } from "./gemini";
-import { chatOllama } from "./ollama";
-import { chatOpenAi, needsKey } from "./openai";
+import { chatWith, missingField } from "./catalog";
 import { executeInstruction, PLAN_INSTRUCTION } from "./skills";
-import { ProviderError, type ChatMessage, type ChatRequest, type ChatResult, type FailureEvent, type Target } from "./types";
+import { ProviderError, type AiConfig, type ChatMessage, type ChatResult, type FailureEvent } from "./types";
 
-/** "llama3.1:8b" → "Llama 3.1"; "gemini-2.5-flash" → "Gemini 2.5 Flash". Nomes fora do padrão ficam intactos. */
-export function prettyModel(id: string) {
-  const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-  const local = id.match(/^([a-z]+)([\d.]*)(?::(\w+))?$/i);
-  if (local) {
-    const [, name, version, size] = local;
-    const suffix = version || (size && size !== "latest" ? size.toUpperCase() : "");
-    return `${cap(name)}${suffix ? ` ${suffix}` : ""}`;
-  }
-  if (id.startsWith("gemini-")) return id.split("-").map(cap).join(" ");
-  return id;
-}
-
-/** Fila completa, na ordem configurada pelo usuário. */
-export function buildTargets(s: Settings): Target[] {
-  const make = (provider: Target["provider"], model: string): Target => ({
-    key: `${provider}/${model}`,
-    provider,
-    model,
-    label: `${prettyModel(model)} (${provider === "ollama" ? "Local" : "API"})`,
-  });
-  const byProvider: Record<Target["provider"], string[]> = {
-    ollama: s.ollama.baseUrl ? s.ollama.nodes.filter((n) => n.enabled).map((n) => n.tag) : [],
-    gemini: s.gemini.apiKey ? s.gemini.models : [],
-    openai: s.openai.baseUrl && (s.openai.apiKey || !needsKey(s.openai.baseUrl)) ? s.openai.models : [],
-  };
-  return s.order.flatMap((p) => byProvider[p].filter(Boolean).map((m) => make(p, m)));
-}
-
-/** Rotatividade: quem falhou há pouco vai para o fim da fila até o descanso acabar. */
-export function rotate(targets: Target[], cooldowns: Record<string, number>, now = Date.now()) {
-  const resting = (t: Target) => (cooldowns[t.key] ?? 0) > now;
-  return [...targets.filter((t) => !resting(t)), ...targets.filter(resting)];
-}
-
-export const cooldownMs = (e: ProviderError) => (e.kind === "429" ? Math.min(e.retryAfterMs ?? 60_000, 600_000) : 30_000);
-
-export function chatWith(t: Target, s: Settings, req: ChatRequest): Promise<ChatResult> {
-  switch (t.provider) {
-    case "ollama":
-      return chatOllama(s.ollama.baseUrl, req);
-    case "gemini":
-      return chatGemini(s.gemini.apiKey, req);
-    case "openai":
-      return chatOpenAi(s.openai.baseUrl, s.openai.apiKey, req);
-  }
-}
+/** Quem será chamado, na ordem do usuário: IAs ativas e com a configuração completa. */
+export const buildQueue = (ais: AiConfig[]) => ais.filter((a) => a.enabled && !missingField(a));
 
 export type Phase = "planejar" | "executar" | "responder";
 
 export interface Progress {
   phase: Phase;
-  target: Target;
+  ai: AiConfig;
   text: string;
-  /** Falha que trouxe a requisição até este alvo. */
+  /** Falha que trouxe a requisição até esta IA. */
   after?: FailureEvent;
+  /** Aguardando para repetir na mesma IA, por não haver outra na fila. */
+  retryInMs?: number;
 }
 
 export interface Answer extends ChatResult {
-  target: Target;
+  ai: AiConfig;
   plan?: string;
   events: FailureEvent[];
 }
 
-/** Nenhum alvo respondeu. */
+/** Nenhuma IA respondeu. */
 export class AnswerError extends Error {
   readonly events: FailureEvent[];
-  /** Havia outro alvo disponível, mas o Auto-Fallback está desligado. */
+  /** Havia outra IA disponível, mas o Auto-Fallback está desligado. */
   readonly fallbackDisabled: boolean;
   constructor(message: string, events: FailureEvent[], fallbackDisabled: boolean) {
     super(message);
@@ -82,56 +36,98 @@ export class AnswerError extends Error {
 }
 
 export interface AnswerOptions {
-  settings: Settings;
-  targets: Target[];
+  queue: AiConfig[];
+  autoFallback: boolean;
+  twoPass: boolean;
   system: string;
   messages: ChatMessage[];
   signal: AbortSignal;
   forced?: ProviderError | null;
   onProgress: (p: Progress) => void;
-  onFailure?: (t: Target, e: ProviderError, event: FailureEvent) => void;
-  chat?: typeof chatWith;
+  onFailure?: (ai: AiConfig, event: FailureEvent) => void;
+  /** Esperas antes de repetir a última IA da fila em 429 e 5xx. */
+  backoffMs?: number[];
 }
 
-async function runQueue(o: AnswerOptions, phase: Phase, events: FailureEvent[]): Promise<ChatResult & { target: Target }> {
-  const { targets, settings, signal, chat = chatWith } = o;
+const BACKOFF_MS = [1000, 3000];
+const MAX_RETRY_WAIT_MS = 8000;
+
+const sleep = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    const stop = () => {
+      clearTimeout(id);
+      reject(signal.reason);
+    };
+    const id = setTimeout(() => {
+      signal.removeEventListener("abort", stop);
+      resolve();
+    }, ms);
+    if (signal.aborted) stop();
+    else signal.addEventListener("abort", stop, { once: true });
+  });
+
+/** Quanto esperar para repetir, ou null se não vale a pena (erro definitivo ou espera longa). */
+function retryDelay(e: ProviderError, attempt: number, backoff: number[]) {
+  if ((e.kind !== "429" && e.kind !== "5xx") || attempt >= backoff.length) return null;
+  const wait = Math.max(backoff[attempt], e.retryAfterMs ?? 0);
+  return wait <= MAX_RETRY_WAIT_MS ? wait : null;
+}
+
+/**
+ * Qualquer falha registra o motivo e passa à próxima da fila na hora. Só quando não há próxima
+ * é que 429 e 5xx são repetidos na mesma IA, com espera curta.
+ */
+async function runQueue(o: AnswerOptions, phase: Phase, events: FailureEvent[]): Promise<ChatResult & { ai: AiConfig }> {
+  const { queue, signal, backoffMs = BACKOFF_MS } = o;
   let after: FailureEvent | undefined;
-  for (let i = 0; ; i++) {
-    const target = targets[i];
-    o.onProgress({ phase, target, text: "", after });
+  let attempt = 0;
+  for (let i = 0; ; ) {
+    const ai = queue[i];
+    o.onProgress({ phase, ai, text: "", after });
     try {
-      if (i === 0 && o.forced) throw o.forced;
-      const result = await chat(target, settings, {
-        model: target.model,
-        system: o.system,
-        messages: o.messages,
-        signal,
-        timeoutMs: settings.timeoutS * 1000,
-        onText: (text) => o.onProgress({ phase, target, text }),
-      });
-      return { ...result, target };
+      if (i === 0 && attempt === 0 && o.forced) throw o.forced;
+      const result = await chatWith(ai, { system: o.system, messages: o.messages, signal, onText: (text) => o.onProgress({ phase, ai, text }) });
+      return { ...result, ai };
     } catch (e) {
       if (signal.aborted) throw e;
       const err = e instanceof ProviderError ? e : new ProviderError("5xx", e instanceof Error ? e.message : String(e));
-      const next = targets[i + 1];
-      const moveOn = err.retryable && settings.autoFallback && next;
-      after = { at: Date.now(), from: target.model, to: moveOn ? next.model : null, kind: err.kind, detail: err.message, simulated: err.simulated };
+      const next = queue[i + 1];
+      const moveOn = o.autoFallback && next;
+      const wait = moveOn ? null : retryDelay(err, attempt, backoffMs);
+      if (wait !== null) {
+        attempt++;
+        o.onProgress({ phase, ai, text: "", after, retryInMs: wait });
+        await sleep(wait, signal);
+        continue;
+      }
+      after = {
+        at: Date.now(),
+        name: ai.name,
+        from: ai.model,
+        to: moveOn ? next.name : null,
+        kind: err.kind,
+        status: err.status,
+        detail: err.message,
+        simulated: err.simulated,
+      };
       events.push(after);
-      o.onFailure?.(target, err, after);
-      if (!moveOn) throw new AnswerError(err.message, events, err.retryable && !settings.autoFallback && !!next);
+      o.onFailure?.(ai, after);
+      if (!moveOn) throw new AnswerError(err.message, events, !o.autoFallback && !!next);
+      i++;
+      attempt = 0;
     }
   }
 }
 
-/** Responde usando a fila; na dupla passagem, planeja primeiro e executa com o mesmo modelo que planejou. */
+/** Responde usando a fila; na dupla passagem, planeja primeiro e executa a partir da IA que planejou. */
 export async function answer(o: AnswerOptions): Promise<Answer> {
   const events: FailureEvent[] = [];
-  if (!o.targets.length) throw new AnswerError("Nenhum provedor configurado. Adicione o Ollama, o Gemini ou um provedor compatível com OpenAI.", events, false);
-  if (!o.settings.twoPass) return { ...(await runQueue(o, "responder", events)), events };
+  if (!o.queue.length) throw new AnswerError("Nenhuma IA ativa. Abra as Configurações, ligue uma IA da fila e informe a API key e o modelo.", events, false);
+  if (!o.twoPass) return { ...(await runQueue(o, "responder", events)), events };
 
   const join = (extra: string) => [o.system, extra].filter(Boolean).join("\n\n");
   const planned = await runQueue({ ...o, system: join(PLAN_INSTRUCTION) }, "planejar", events);
-  const targets = o.targets.slice(o.targets.findIndex((t) => t.key === planned.target.key));
-  const done = await runQueue({ ...o, forced: null, targets, system: join(executeInstruction(planned.text)) }, "executar", events);
+  const queue = o.queue.slice(o.queue.indexOf(planned.ai));
+  const done = await runQueue({ ...o, forced: null, queue, system: join(executeInstruction(planned.text)) }, "executar", events);
   return { ...done, totalMs: planned.totalMs + done.totalMs, plan: planned.text, events };
 }

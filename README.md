@@ -12,15 +12,19 @@ npm test            # testes dos provedores, da fila e do fallback
 npm run build       # gera dist/ (index.html único + manifest, ícones e service worker)
 ```
 
-## Provedores
+## Fila de IAs
 
-São configurados no primeiro uso ou no Painel de Controle.
+A engrenagem no topo do chat abre as Configurações, onde fica a fila: quantas IAs você quiser, cada uma com nome, Base URL, API key, modelo, `max_tokens`, timeout e liga/desliga. Dá para reordenar, editar, duplicar, excluir e testar cada uma. A fila inicial sugerida é Gemini, OpenRouter e Ollama (desligado).
 
-| Provedor | O que informar |
+| Tipo | Serve para |
 | --- | --- |
-| Ollama | Base URL (`http://127.0.0.1:11434` ou o IP da rede). Os modelos vêm de `/api/tags` |
-| Google Gemini | API key do AI Studio e modelo |
-| OpenAI / OpenRouter / compatível | Base URL, API key e modelo |
+| Google Gemini | API nativa, com chave do AI Studio |
+| Compatível com OpenAI | OpenRouter, Groq, OpenAI, Arena, LM Studio, vLLM ou outra Base URL |
+| Ollama local | `http://127.0.0.1:11434` ou o IP da rede |
+
+- `max_tokens`: 2048 por padrão e no máximo 8192. É enviado em toda chamada.
+- Timeout: 45s por padrão, contado enquanto não chegam dados.
+- **Testar conexão** faz uma chamada curta e real ao modelo. Mostra a latência ou o código HTTP com a mensagem do provedor.
 
 Para usar no celular o Ollama do computador, inicie-o com `OLLAMA_HOST=0.0.0.0` e informe o IP do computador. No navegador, a origem da página também precisa estar em `OLLAMA_ORIGINS`, e uma página HTTPS não consegue acessar o Ollama por HTTP. O app Android não tem essa segunda limitação.
 
@@ -28,7 +32,11 @@ As chaves ficam só no aparelho (`localStorage`), **sem criptografia**.
 
 ### Fallback
 
-Em HTTP 429, 5xx, timeout ou queda de conexão, o próximo modelo da fila responde. O que falhou descansa (30s, ou o tempo pedido pelo servidor no 429) e depois volta à sua posição. Erros de configuração, como chave inválida, param e aparecem na tela. O motivo fica no Log de fallback, e cada resposta mostra o modelo que respondeu.
+Cada mensagem percorre as IAs ativas na ordem da fila. Qualquer falha (401, 402, 429, 5xx, timeout, rede ou CORS) é registrada com o motivo real e a próxima é chamada na hora. Só a última da fila é repetida, até 2 vezes com espera curta, em 429 e 5xx. A resposta mostra qual IA e modelo responderam e o tempo. Se todas falharem, o card de erro lista cada tentativa.
+
+### Conversas
+
+O menu à esquerda abre as conversas recentes, os projetos e as respostas salvas, guardados no aparelho.
 
 ### Skills
 
@@ -39,15 +47,15 @@ A skill ativa vira o system prompt da chamada. Com **Dupla passagem**, o modelo 
 | Largura | Modo |
 | --- | --- |
 | ≥ 640px | Vitrine com os dois aparelhos lado a lado, em escala fluida |
-| ≤ 639px, ou celular deitado | Tela cheia, sem moldura; o botão **Menu** alterna Chat ↔ Painel (o "voltar" do sistema também funciona) |
+| ≤ 639px, ou celular deitado | Tela cheia, sem moldura; a engrenagem abre o Painel e o "voltar" do sistema retorna ao chat |
 
 ## Estrutura
 
-- `src/ai/`: clientes dos provedores, fila (`engine.ts`), skills e simulação de falhas
-- `src/state/`: configurações, estado dos provedores, conversa, navegação e responsividade
+- `src/ai/`: clientes dos provedores, tipos e padrões das IAs (`catalog.ts`), fila (`engine.ts`), skills e simulação de falhas
+- `src/state/`: configurações, estado dos provedores, conversas, navegação e responsividade
 - `src/components/`: telas e painéis
 - `src/spec.ts`: tokens e bounding boxes medidos na tela, exibidos por `SpecPanel.tsx`
-- `tests/`: `providers` (servidores HTTP locais), `ollama.integration` (Ollama real) e `android.e2e` (APK no emulador)
+- `tests/`: `providers` (servidores HTTP locais), `state` (fila, migração e conversas), `ollama.integration` (Ollama real) e `android.e2e` (APK no emulador)
 
 ## Parâmetros de URL
 

@@ -15,3 +15,11 @@ export function writeJson(key: string, value: unknown): boolean {
     return false;
   }
 }
+
+export function removeKey(key: string) {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // armazenamento bloqueado: não há o que remover
+  }
+}

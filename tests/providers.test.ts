@@ -1,13 +1,13 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
+import { chatWith, createAi, normalizeAi, testAi } from "../src/ai/catalog";
 import { forcedFailure } from "../src/ai/debug";
-import { answer, AnswerError, buildTargets, prettyModel, rotate, type Progress } from "../src/ai/engine";
-import { chatGemini, listGeminiModels, suggestGeminiModel } from "../src/ai/gemini";
+import { answer, AnswerError, buildQueue, type Progress } from "../src/ai/engine";
+import { chatGemini, GEMINI_DEFAULT, listGeminiModels, suggestGeminiModel } from "../src/ai/gemini";
 import { normalizeOllamaUrl } from "../src/ai/ollama";
-import { ProviderError, type ChatRequest } from "../src/ai/types";
-import { buildContext, type Msg } from "../src/state/useChat";
-import { DEFAULT_SETTINGS, type Settings } from "../src/state/settings";
+import type { AiConfig, ChatRequest, FailureEvent } from "../src/ai/types";
+import { buildContext, type Msg } from "../src/state/chatStore";
 
 type Handler = (req: http.IncomingMessage, body: any, res: http.ServerResponse) => void;
 const servers: http.Server[] = [];
@@ -53,22 +53,21 @@ const status =
     res.end(JSON.stringify(body));
   };
 
-const settings = (p: Partial<Settings>): Settings => ({ ...DEFAULT_SETTINGS, timeoutS: 0.4, ...p });
-const two = (ollama: string, openai: string, extra: Partial<Settings> = {}) =>
-  settings({
-    ollama: { baseUrl: ollama, nodes: [{ tag: "llama3.1:8b", enabled: true }] },
-    openai: { baseUrl: openai, apiKey: "k", models: ["reserva"] },
-    ...extra,
-  });
-const run = (s: Settings, extra: Partial<Parameters<typeof answer>[0]> = {}) => {
+const local = (baseUrl: string, p: Partial<AiConfig> = {}) => createAi("ollama", { name: "Local", baseUrl, model: "llama3.1:8b", timeoutS: 0.4, ...p });
+const cloud = (baseUrl: string, name: string, p: Partial<AiConfig> = {}) => createAi("openai", { name, baseUrl, apiKey: "k", model: `modelo-${name}`, timeoutS: 0.4, ...p });
+const DEAD = "http://127.0.0.1:1";
+
+const run = (ais: AiConfig[], extra: Partial<Parameters<typeof answer>[0]> = {}) => {
   const progress: Progress[] = [];
   const p = answer({
-    settings: s,
-    targets: buildTargets(s),
+    queue: buildQueue(ais),
+    autoFallback: true,
+    twoPass: false,
     system: "SISTEMA",
     messages: [{ role: "user", content: "oi" }],
     signal: new AbortController().signal,
     onProgress: (x) => progress.push(x),
+    backoffMs: [],
     ...extra,
   });
   return { p, progress };
@@ -78,94 +77,164 @@ describe("fila e fallback", () => {
   it("responde com o nó local e mede tokens/s a partir dos dados do Ollama", async () => {
     const seen: any[] = [];
     const url = await serve(ollamaOk(["Olá, ", "mundo"], seen));
-    const { p, progress } = run(two(url, "http://127.0.0.1:1"));
+    const { p, progress } = run([local(url), cloud(DEAD, "b")]);
     const r = await p;
-    expect(r.text).toBe("Olá, mundo");
-    expect(r.target.model).toBe("llama3.1:8b");
-    expect(r.tokensPerSecond).toBe(20);
-    expect(r.events).toEqual([]);
+    expect(r).toMatchObject({ text: "Olá, mundo", tokensPerSecond: 20, events: [], ai: { name: "Local" } });
     expect(seen[0].messages[0]).toEqual({ role: "system", content: "SISTEMA" });
+    expect(seen[0].options.num_predict).toBe(2048);
     expect(progress.map((x) => x.text)).toContain("Olá, ");
   });
 
+  it("cascata: 1ª dá 429, 2ª dá 402, 3ª responde 200 e o log registra as duas anteriores", async () => {
+    const order: string[] = [];
+    const tag = (name: string, h: Handler): Handler => (q, b, r) => (order.push(name), h(q, b, r));
+    const a = await serve(tag("a", status(429, { error: { message: "Rate limit exceeded: free-models-per-min" } }, { "Retry-After": "7" })));
+    const b = await serve(tag("b", status(402, { error: { message: "You requested up to 65536 tokens, but can only afford 3165" } })));
+    const c = await serve(tag("c", openaiOk("resposta da terceira")));
+    const log: FailureEvent[] = [];
+    const started = Date.now();
+    const r = await run([cloud(a, "Um"), cloud(b, "Dois"), cloud(c, "Três")], { backoffMs: undefined, onFailure: (_ai, e) => log.push(e) }).p;
+    expect(r).toMatchObject({ text: "resposta da terceira", ai: { name: "Três", model: "modelo-Três" } });
+    expect(order).toEqual(["a", "b", "c"]);
+    expect(Date.now() - started).toBeLessThan(700); // sem esperar o Retry-After: pula na hora
+    expect(log).toMatchObject([
+      { name: "Um", from: "modelo-Um", to: "Dois", kind: "429", status: 429, detail: "HTTP 429: Rate limit exceeded: free-models-per-min" },
+      { name: "Dois", from: "modelo-Dois", to: "Três", kind: "402", status: 402, detail: "HTTP 402: You requested up to 65536 tokens, but can only afford 3165" },
+    ]);
+    expect(r.events).toEqual(log);
+  });
+
   it.each([
-    ["429", status(429, { error: "limite" }, { "Retry-After": "7" }), "429"],
-    ["500", status(500, { error: "sem memória" }), "5xx"],
-    ["503", status(503, {}), "5xx"],
-  ])("HTTP %s passa ao próximo e registra o motivo", async (_n, handler, kind) => {
-    const bad = await serve((q, b, r) => (q.url === "/api/version" ? r.end("{}") : (handler as Handler)(q, b, r)));
-    const good = await serve(openaiOk("resposta reserva"));
-    const failures: ProviderError[] = [];
-    const r = await run(two(bad, good), { onFailure: (_t, e) => failures.push(e) }).p;
-    expect(r.text).toBe("resposta reserva");
-    expect(r.target.model).toBe("reserva");
-    expect(r.events).toMatchObject([{ from: "llama3.1:8b", to: "reserva", kind, simulated: false }]);
-    if (kind === "429") expect(failures[0].retryAfterMs).toBe(7000);
+    [401, "config"],
+    [403, "config"],
+    [404, "config"],
+    [429, "429"],
+    [500, "5xx"],
+    [503, "5xx"],
+  ])("HTTP %i passa à próxima com o motivo real", async (code, kind) => {
+    const bad = await serve(status(code, { error: { message: "motivo do provedor" } }));
+    const r = await run([cloud(bad, "a"), cloud(await serve(openaiOk("ok")), "b")]).p;
+    expect(r.ai.name).toBe("b");
+    expect(r.events).toMatchObject([{ name: "a", to: "b", kind, status: code, detail: `HTTP ${code}: motivo do provedor`, simulated: false }]);
   });
 
-  it("timeout sem resposta passa ao próximo", async () => {
-    const hang = await serve((q, _b, r) => void (q.url === "/api/version" && r.end("{}")));
-    const good = await serve(openaiOk("ok"));
-    const r = await run(two(hang, good)).p;
-    expect(r.events).toMatchObject([{ kind: "timeout", to: "reserva" }]);
+  it("timeout passa à próxima, mesmo com o servidor enviando só keepalives", async () => {
+    const hang = await serve((_q, _b, r) => {
+      const id = setInterval(() => r.write(": OPENROUTER PROCESSING\n\n"), 50);
+      r.on("close", () => clearInterval(id));
+    });
+    const r = await run([cloud(hang, "a"), cloud(await serve(openaiOk("ok")), "b")]).p;
+    expect(r.events).toMatchObject([{ kind: "timeout", to: "b", detail: "Sem resposta em 0.4s" }]);
   });
 
-  it("nó fora do ar passa ao próximo", async () => {
-    const r = await run(two("http://127.0.0.1:1", await serve(openaiOk("ok")))).p;
+  it("servidor fora do ar passa à próxima", async () => {
+    const r = await run([local(DEAD), cloud(await serve(openaiOk("ok")), "b")]).p;
     expect(r.events[0].kind).toBe("rede");
   });
 
-  it("queda no meio do stream descarta o parcial e recomeça no próximo", async () => {
+  it("queda no meio do stream descarta o parcial e recomeça na próxima", async () => {
     const broken = await serve((q, _b, r) => {
       if (q.url === "/api/version") return r.end("{}");
       r.write(JSON.stringify({ message: { content: "pela met" } }) + "\n");
       setTimeout(() => r.destroy(), 30);
     });
-    const { p, progress } = run(two(broken, await serve(openaiOk("inteira"))));
+    const { p, progress } = run([local(broken), cloud(await serve(openaiOk("inteira")), "b")]);
     expect((await p).text).toBe("inteira");
     expect(progress.find((x) => x.after)?.text).toBe("");
   });
 
-  it("erro 429 dentro do stream HTTP 200 (OpenRouter) também aciona a fila", async () => {
+  it("se todas falharem, o erro traz cada tentativa com código e motivo", async () => {
     const mid = await serve((_q, _b, r) => r.end(`data: ${JSON.stringify({ error: { code: 429, message: "rate" }, choices: [] })}\n\n`));
-    const s = settings({ openai: { baseUrl: mid, apiKey: "k", models: ["a", "b"] } });
-    await expect(run(s).p).rejects.toMatchObject({ events: [{ kind: "429", to: "b" }, { kind: "429", to: null }] });
+    const key = await serve(status(401, { error: { message: "chave inválida" } }));
+    const e = (await run([cloud(mid, "a"), cloud(key, "b"), local(DEAD)]).p.catch((x) => x)) as AnswerError;
+    expect(e).toBeInstanceOf(AnswerError);
+    expect(e.events).toMatchObject([
+      { name: "a", status: 429, detail: "HTTP 429: rate", to: "b" }, // erro dentro de um stream HTTP 200
+      { name: "b", status: 401, detail: "HTTP 401: chave inválida", to: "Local" },
+      { name: "Local", kind: "rede", to: null },
+    ]);
   });
 
-  it("chave inválida não é mascarada pelo fallback", async () => {
-    const bad = await serve(status(401, { error: { message: "chave inválida" } }));
-    const s = settings({ openai: { baseUrl: bad, apiKey: "x", models: ["a", "b"] } });
-    await expect(run(s).p).rejects.toThrow("HTTP 401: chave inválida");
+  it("sem próxima na fila, repete o 429 uma vez antes de desistir", async () => {
+    let calls = 0;
+    const url = await serve((q, b, r) => (++calls === 1 ? status(429, {}) : openaiOk("na segunda"))(q, b, r));
+    const { p, progress } = run([cloud(url, "a")], { backoffMs: [10] });
+    expect((await p).text).toBe("na segunda");
+    expect(progress.some((x) => x.retryInMs === 10)).toBe(true);
+  });
+
+  it("IA desligada ou incompleta não é chamada", async () => {
+    const seen: any[] = [];
+    const url = await serve(openaiOk("ok", seen));
+    const r = await run([cloud(url, "a", { enabled: false }), createAi("gemini"), cloud(url, "c")]).p;
+    expect(r.ai.name).toBe("c");
+    expect(seen).toHaveLength(1);
   });
 
   it("com Auto-Fallback desligado para na primeira falha e avisa que havia alternativa", async () => {
-    const s = two("http://127.0.0.1:1", await serve(openaiOk("ok")), { autoFallback: false });
-    const e = (await run(s).p.catch((x) => x)) as AnswerError;
-    expect(e).toBeInstanceOf(AnswerError);
+    const e = (await run([local(DEAD), cloud(await serve(openaiOk("ok")), "b")], { autoFallback: false }).p.catch((x) => x)) as AnswerError;
     expect(e.fallbackDisabled).toBe(true);
-    expect(e.events[0].to).toBeNull();
+    expect(e.events).toMatchObject([{ to: null }]);
   });
 
   it("cancelar não aciona o fallback", async () => {
-    const hang = await serve((q, _b, r) => void (q.url === "/api/version" && r.end("{}")));
+    const hang = await serve(() => undefined);
     const ctl = new AbortController();
     const failures: unknown[] = [];
-    const { p } = run(two(hang, await serve(openaiOk("ok"))), { signal: ctl.signal, onFailure: () => failures.push(1) });
+    const { p } = run([cloud(hang, "a"), cloud(await serve(openaiOk("ok")), "b")], { signal: ctl.signal, onFailure: () => failures.push(1) });
     setTimeout(() => ctl.abort(), 50);
     await expect(p).rejects.toBeTruthy();
     expect(failures).toEqual([]);
   });
 
-  it("sem provedor configurado não inventa resposta", async () => {
-    await expect(run(DEFAULT_SETTINGS).p).rejects.toThrow("Nenhum provedor configurado");
+  it("sem IA ativa não inventa resposta", async () => {
+    await expect(run([]).p).rejects.toThrow("Nenhuma IA ativa");
+  });
+});
+
+describe("limites por IA", () => {
+  const chat = (ai: AiConfig) => chatWith(ai, { system: "", messages: [{ role: "user", content: "x" }], signal: new AbortController().signal, onText: () => {} });
+
+  it("max_tokens: 2048 por padrão, o valor configurado quando muda, nunca 65536", async () => {
+    const seen: any[] = [];
+    const url = await serve(openaiOk("ok", seen));
+    await chat(cloud(url, "a"));
+    await chat(cloud(url, "a", { maxTokens: 1024 }));
+    await chat(cloud(url, "a", { maxTokens: 65536 }));
+    await chat(cloud(url, "a", { maxTokens: NaN }));
+    expect(seen.map((b) => b.max_tokens)).toEqual([2048, 1024, 8192, 2048]);
+    expect(normalizeAi(cloud(url, "a", { maxTokens: 65536 })).maxTokens).toBe(8192);
+  });
+
+  it("envia a chave como Bearer para a Base URL da própria IA", async () => {
+    let got: any;
+    const url = await serve((q, b, r) => {
+      got = { url: q.url, auth: q.headers.authorization, model: b.model };
+      openaiOk("ok")(q, b, r);
+    });
+    await chat(cloud(`${url}/v1`, "a", { apiKey: "SEGREDO" }));
+    expect(got).toEqual({ url: "/v1/chat/completions", auth: "Bearer SEGREDO", model: "modelo-a" });
+  });
+
+  it("avisa quando a resposta foi cortada e quando o limite acabou antes do texto", async () => {
+    const cut = (content: string) => serve((_q, _b, r) => r.end(`data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: "length" }] })}\n\n`));
+    expect(await chat(cloud(await cut("meia respos"), "a"))).toMatchObject({ text: "meia respos", truncated: true });
+    await expect(chat(cloud(await cut(""), "a"))).rejects.toMatchObject({ kind: "limite" });
+  });
+
+  it("Testar conexão faz uma chamada real: latência em ms ou código e mensagem", async () => {
+    const seen: any[] = [];
+    const { ms } = await testAi(cloud(await serve(openaiOk("ok", seen)), "a"));
+    expect(ms).toBeGreaterThan(0);
+    expect(seen[0]).toMatchObject({ model: "modelo-a", max_tokens: 256 });
+    await expect(testAi(cloud(await serve(status(402, { error: { message: "sem saldo" } })), "a"))).rejects.toThrow("HTTP 402: sem saldo");
   });
 });
 
 describe("dupla passagem", () => {
-  it("planeja, injeta o plano na execução e fica no modelo que planejou", async () => {
+  it("planeja, injeta o plano na execução e fica na IA que planejou", async () => {
     const seen: any[] = [];
-    const good = await serve(openaiOk("1. passo", seen));
-    const r = await run(two("http://127.0.0.1:1", good, { twoPass: true })).p;
+    const r = await run([local(DEAD), cloud(await serve(openaiOk("1. passo", seen)), "b")], { twoPass: true }).p;
     expect(r.plan).toBe("1. passo");
     expect(r.events).toHaveLength(1); // o nó morto não é tentado de novo na execução
     expect(seen).toHaveLength(2);
@@ -185,6 +254,7 @@ describe("Gemini", () => {
     ],
     signal: new AbortController().signal,
     timeoutMs: 500,
+    maxTokens: 2048,
     onText,
   });
 
@@ -198,6 +268,7 @@ describe("Gemini", () => {
     const r = await chatGemini("SEGREDO", req(), url);
     expect(r.text).toBe("Oi!");
     expect(r.tokensPerSecond).toBeGreaterThan(0);
+    expect(got.body.generationConfig.maxOutputTokens).toBe(2048);
     expect(got.key).toBe("SEGREDO");
     expect(got.url).not.toContain("SEGREDO");
     expect(got.body.systemInstruction.parts[0].text).toBe("S");
@@ -211,12 +282,13 @@ describe("Gemini", () => {
     await expect(chatGemini("k", req(), blocked)).rejects.toThrow("SAFETY");
   });
 
-  it("lista só modelos de conversa e sugere o Flash mais novo", async () => {
+  it("lista só modelos de conversa e sugere o modelo estável, ou o Flash mais novo", async () => {
     const m = (name: string, g = "generateContent") => ({ name: `models/${name}`, supportedGenerationMethods: [g] });
     const url = await serve(status(200, { models: [m("gemini-9-flash"), m("gemini-10.5-flash"), m("gemini-10.5-flash-image"), m("gemini-embedding", "embedContent"), m("gemma-3")] }));
     const { models } = await listGeminiModels("k", url);
     expect(models).toEqual(["gemini-9-flash", "gemini-10.5-flash"]);
     expect(suggestGeminiModel(models)).toBe("gemini-10.5-flash");
+    expect(suggestGeminiModel([...models, GEMINI_DEFAULT])).toBe(GEMINI_DEFAULT);
   });
 });
 
@@ -231,24 +303,15 @@ describe("regras auxiliares", () => {
 
   it("falha simulada passa à próxima IA real", async () => {
     const url = await serve(openaiOk("real"));
-    const s = settings({ openai: { baseUrl: url, apiKey: "k", models: ["a", "b"] } });
-    const r = await run(s, { forced: forcedFailure("?debug=1&falha=429") }).p;
-    expect(r).toMatchObject({ text: "real", target: { model: "b" }, events: [{ simulated: true, to: "b" }] });
+    const r = await run([cloud(url, "a"), cloud(url, "b")], { forced: forcedFailure("?debug=1&falha=429") }).p;
+    expect(r).toMatchObject({ text: "real", ai: { name: "b" }, events: [{ simulated: true, to: "b" }] });
   });
 
-  it("ordena a fila e põe quem está em descanso no fim", () => {
-    const s = two("http://x", "http://y", { order: ["openai", "ollama", "gemini"] });
-    const t = buildTargets(s);
-    expect(t.map((x) => x.key)).toEqual(["openai/reserva", "ollama/llama3.1:8b"]);
-    expect(rotate(t, { "openai/reserva": 100 }, 50)[0].provider).toBe("ollama");
-    expect(rotate(t, { "openai/reserva": 100 }, 150)[0].provider).toBe("openai");
-  });
-
-  it("normaliza endereços do Ollama e nomes de modelo", () => {
+  it("normaliza endereços e sugere nomes", () => {
     expect(normalizeOllamaUrl("192.168.0.10")).toBe("http://192.168.0.10:11434");
     expect(normalizeOllamaUrl(" http://pc:11434/api/ ")).toBe("http://pc:11434");
-    expect(normalizeOllamaUrl("https://ia.exemplo.com")).toBe("https://ia.exemplo.com");
-    expect(["llama3.1:8b", "mistral:7b", "qwen3:latest", "gemini-2.5-flash", "org/m:free"].map(prettyModel)).toEqual(["Llama 3.1", "Mistral 7B", "Qwen 3", "Gemini 2.5 Flash", "org/m:free"]);
+    expect(normalizeAi(createAi("openai", { name: " ", baseUrl: "api.groq.com/openai/v1/chat/completions" }))).toMatchObject({ name: "Groq", baseUrl: "https://api.groq.com/openai/v1" });
+    expect(createAi("ollama", { model: "llama3.1:8b" }).name).toBe("Llama 3.1 (Local)");
   });
 
   it("o contexto exclui trocas que falharam", () => {

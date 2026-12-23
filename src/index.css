@@ -73,6 +73,12 @@ button:disabled {
   display: none;
 }
 
+@keyframes slideIn {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
 @keyframes fadeUp {
   from {
     opacity: 0;

@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ChatScreen } from "./components/ChatScreen";
 import { Onboarding } from "./components/Onboarding";
 import { PHONE_H, PHONE_W, Phone } from "./components/Phone";
@@ -33,6 +33,14 @@ export default function App() {
   const [showSpec, setShowSpec] = useState(() => new URLSearchParams(window.location.search).has("spec"));
 
   useEffect(() => applySystemBars(bleed ? screen : "showcase"), [bleed, screen]);
+
+  /** No celular troca de tela; na vitrine o Painel já está ao lado, então só o destaca. */
+  const panelRef = useRef<HTMLDivElement>(null);
+  const openSettings = () => {
+    if (bleed) return nav.openSettings();
+    panelRef.current?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+    panelRef.current?.animate([{ transform: "none" }, { transform: "translateY(-10px)" }, { transform: "none" }], { duration: 420, easing: "ease-in-out" });
+  };
 
   // As duas telas ficam sempre montadas: trocar de tela não perde conversa nem rolagem.
   const slot = (id: typeof screen) =>
@@ -73,13 +81,13 @@ export default function App() {
         <div {...slot("chat")}>
           <Scaled scale={scale} bleed={bleed}>
             <Phone label="Tela 1 — Assistente IA" bare={bleed}>
-              <ChatScreen system={system} nav={nav} bleed={bleed} />
+              <ChatScreen system={system} nav={nav} onOpenSettings={openSettings} />
               {!system.settings.onboarded && <Onboarding system={system} nav={nav} />}
               {showBbox && !bleed && <BboxOverlay screen="chat" />}
             </Phone>
           </Scaled>
         </div>
-        <div {...slot("settings")} style={bleed ? undefined : { marginTop: OFFSET_Y * scale }}>
+        <div ref={panelRef} {...slot("settings")} style={bleed ? undefined : { marginTop: OFFSET_Y * scale }}>
           <Scaled scale={scale} bleed={bleed}>
             <Phone label="Tela 2 — Painel de Controle" bare={bleed}>
               <SettingsScreen system={system} nav={nav} bleed={bleed} />
@@ -94,9 +102,9 @@ export default function App() {
         <p className="relative z-10 pb-6 text-center text-[11px] text-[#7e7e83]">
           Rota atual:{" "}
           <span className="font-medium text-[#cfd5cc]">
-            {system.active ? `${system.route === "fallback" ? "Fallback · " : ""}${system.active.label}` : "nenhum provedor configurado"}
+            {system.active ? `${system.route === "fallback" ? "Fallback · " : ""}${system.active.name}` : "nenhum provedor configurado"}
           </span>
-          {system.queue.length > 1 && ` — fila: ${system.queue.map((t) => t.model).join(" → ")}`}
+          {system.queue.length > 1 && ` — fila: ${system.queue.map((a) => a.name).join(" → ")}`}
         </p>
       )}
 

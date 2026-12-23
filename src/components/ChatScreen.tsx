@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import type { AiSystem } from "../state/useAiSystem";
-import { activeSkill } from "../state/settings";
-import { useChat, type Attachment } from "../state/useChat";
+import type { Attachment } from "../state/chatStore";
+import { useChat } from "../state/useChat";
 import type { ScreenNav } from "../state/useScreenNav";
 import { cn } from "../utils/cn";
 import { matches } from "../utils/search";
 import { startDictation } from "../utils/speech";
 import { AnswerCard } from "./AnswerCard";
-import { ClipIcon, CloseIcon, MenuIcon, MicIcon, SearchIcon, SendIcon, StopIcon } from "./icons";
+import { HistoryDrawer } from "./HistoryDrawer";
+import { ClipIcon, CloseIcon, GearIcon, MenuIcon, MicIcon, SearchIcon, SendIcon, StopIcon } from "./icons";
 import { StatusBar } from "./Phone";
-import { Sheet, Toast, useToast } from "./ui";
+import { Toast, useToast } from "./ui";
 
 const EXAMPLES = [
   { label: "Gerar código", prompt: "Gerar código para chamar o Ollama local via API" },
@@ -17,7 +18,6 @@ const EXAMPLES = [
   { label: "Comentar módulo Python", prompt: "Mostre como comentar um módulo Python com docstrings, com um exemplo" },
 ];
 
-const AVATAR = "https://images.pexels.com/photos/16160809/pexels-photo-16160809.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=120&w=160&fit=crop";
 const ATTACHMENT_MAX = 60_000; // caracteres
 
 export const HEADER_STYLE = {
@@ -28,13 +28,15 @@ export const HEADER_STYLE = {
 
 const ROUTE_DOT = { local: "#3dbf6b", cloud: "#3dbf6b", fallback: "#e5a93d", offline: "#8a8a8f" };
 
-export function ChatScreen({ system, nav, bleed }: { system: AiSystem; nav: ScreenNav; bleed: boolean }) {
-  const { messages, busy, send, regenerate, stop, toggleSaved, clear } = useChat(system);
+const HEADER_BUTTON = "absolute flex h-[30px] items-center justify-center rounded-full bg-[#5b5b5e] text-white shadow-[inset_0_1px_0_rgba(255,255,255,.18)] transition active:scale-95 hover:bg-[#666669]";
+
+export function ChatScreen({ system, nav, onOpenSettings }: { system: AiSystem; nav: ScreenNav; onOpenSettings: () => void }) {
+  const { store, messages, busy, activeId, conversations, projects, storageFull } = useChat(system);
+  const { send, regenerate, stop } = store;
   const [input, setInput] = useState("");
   const [attachment, setAttachment] = useState<Attachment | null>(null);
   const [query, setQuery] = useState<string | null>(null);
   const [listening, setListening] = useState(false);
-  const [confirmClear, setConfirmClear] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
   const lastRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -52,12 +54,16 @@ export function ChatScreen({ system, nav, bleed }: { system: AiSystem; nav: Scre
   );
 
   // ao abrir, já mostra o fim da conversa salva; depois acompanha cada nova resposta
-  const firstRender = useRef(true);
+  const shownId = useRef<string | null>(null);
   useEffect(() => {
     const el = lastRef.current;
-    if (el && bodyRef.current) bodyRef.current.scrollTo({ top: el.offsetTop - 14, behavior: firstRender.current ? "auto" : "smooth" });
-    firstRender.current = false;
-  }, [messages.length]);
+    bodyRef.current?.scrollTo({ top: el ? el.offsetTop - 14 : 0, behavior: shownId.current === activeId ? "smooth" : "auto" });
+    shownId.current = activeId;
+  }, [messages.length, activeId]);
+
+  useEffect(() => {
+    if (storageFull) show("Sem espaço para salvar. Apague conversas antigas");
+  }, [storageFull, show]);
 
   const submit = (text: string) => {
     if (busy) return stop();
@@ -101,10 +107,8 @@ export function ChatScreen({ system, nav, bleed }: { system: AiSystem; nav: Scre
     setListening(true);
   };
 
-  const configure = () => (bleed ? nav.openSettings() : show("Configure no Painel ao lado"));
-  const { active, route, settings } = system;
-  const visible = query ? messages.filter((m) => matches(query, m.text, m.attachment?.name, m.model)) : messages;
-  const saved = messages.filter((m) => m.saved);
+  const { active, route } = system;
+  const visible = query ? messages.filter((m) => matches(query, m.text, m.attachment?.name, m.ai, m.model)) : messages;
 
   return (
     <div className="relative h-full w-full bg-[#121213] text-white">
@@ -113,22 +117,22 @@ export function ChatScreen({ system, nav, bleed }: { system: AiSystem; nav: Scre
         <StatusBar tone="dark" />
 
         <button
-          aria-label={bleed ? "Abrir Painel de Controle" : "Menu"}
-          onClick={() => (bleed ? nav.openSettings() : show("O Painel está aberto ao lado"))}
-          className="absolute left-4 top-[calc(54px+var(--shift))] flex h-[30px] w-[54px] items-center justify-center rounded-full bg-[#5b5b5e] text-white shadow-[inset_0_1px_0_rgba(255,255,255,.18)] transition active:scale-95 hover:bg-[#666669]"
+          aria-label="Conversas"
+          onClick={() => {
+            setQuery(null);
+            nav.openSheet("historico");
+          }}
+          className={cn(HEADER_BUTTON, "left-4 top-[calc(54px+var(--shift))] w-[54px]")}
         >
           <MenuIcon size={17} />
         </button>
 
         <button
-          aria-label="Perfil e conversa"
-          onClick={() => {
-            setConfirmClear(false);
-            nav.openSheet("perfil");
-          }}
-          className="absolute right-4 top-[calc(54px+var(--shift))] h-[30px] w-[53px] overflow-hidden rounded-full border border-black/10 bg-[#cfd3d0] transition active:scale-95"
+          aria-label="Configurações"
+          onClick={onOpenSettings}
+          className={cn(HEADER_BUTTON, "right-4 top-[calc(54px+var(--shift))] w-[53px]")}
         >
-          <img src={AVATAR} alt="" className="h-full w-full object-cover object-top" onError={(e) => (e.currentTarget.style.display = "none")} />
+          <GearIcon size={16} />
         </button>
 
         {query === null ? (
@@ -150,7 +154,7 @@ export function ChatScreen({ system, nav, bleed }: { system: AiSystem; nav: Scre
         <button
           aria-label={query === null ? "Buscar" : "Fechar busca"}
           onClick={() => setQuery(query === null ? "" : null)}
-          className="absolute right-4 top-[calc(108px+var(--shift))] flex h-[30px] w-[53px] items-center justify-center rounded-full bg-[#5b5b5e] text-white shadow-[inset_0_1px_0_rgba(255,255,255,.18)] transition active:scale-95 hover:bg-[#666669]"
+          className={cn(HEADER_BUTTON, "right-4 top-[calc(108px+var(--shift))] w-[53px]")}
         >
           {query === null ? <SearchIcon size={16} /> : <CloseIcon size={16} />}
         </button>
@@ -162,7 +166,7 @@ export function ChatScreen({ system, nav, bleed }: { system: AiSystem; nav: Scre
             style={{ boxShadow: "inset 0 1px 0 rgba(255,255,255,.9)" }}
           >
             <span className="h-[7px] w-[7px] shrink-0 rounded-full transition-colors" style={{ background: ROUTE_DOT[route] }} />
-            <span className="truncate">{active?.label ?? "Nenhum"}</span>
+            <span className="truncate">{active?.name ?? "Nenhum"}</span>
           </span>
         </div>
       </header>
@@ -182,7 +186,7 @@ export function ChatScreen({ system, nav, bleed }: { system: AiSystem; nav: Scre
                   m={m}
                   onRegen={() => regenerate(m.id)}
                   onSave={() => {
-                    toggleSaved(m.id);
+                    store.toggleSaved(m.id);
                     show(m.saved ? "Removido dos salvos" : "Resposta salva");
                   }}
                   onEnableFallback={() => {
@@ -191,7 +195,8 @@ export function ChatScreen({ system, nav, bleed }: { system: AiSystem; nav: Scre
                     // espera o estado novo chegar à fila antes de repetir
                     window.setTimeout(() => regenerate(m.id), 0);
                   }}
-                  onConfigure={configure}
+                  onConfigure={onOpenSettings}
+                  onContinue={() => send("Continue exatamente de onde parou.")}
                 />
               )}
             </div>
@@ -282,66 +287,8 @@ export function ChatScreen({ system, nav, bleed }: { system: AiSystem; nav: Scre
 
       <Toast msg={toast} bottom={74} />
 
-      {nav.sheet === "perfil" && (
-        <Sheet title="Conversa" onClose={nav.back}>
-          <dl className="space-y-[6px] text-[12px]">
-            {[
-              ["Skill ativa", activeSkill(settings).name + (settings.twoPass ? " · dupla passagem" : "")],
-              ["Mensagens", String(messages.length)],
-              ["Fila", system.queue.map((t) => t.model).join(" → ") || "nenhum provedor"],
-            ].map(([k, v]) => (
-              <div key={k} className="flex justify-between gap-3">
-                <dt className="shrink-0 text-[#8d8d92]">{k}</dt>
-                <dd className="min-w-0 text-right text-[#f1f1f3] [overflow-wrap:anywhere]">{v}</dd>
-              </div>
-            ))}
-          </dl>
-          {saved.length > 0 && (
-            <div className="mt-3">
-              <h3 className="text-[11px] text-[#8d8d92]">Respostas salvas</h3>
-              <ul className="divide-y divide-white/[0.08]">
-                {saved.map((m) => (
-                  <li key={m.id}>
-                    <button
-                      className="block w-full truncate py-[8px] text-left text-[12.5px] text-[#d2d2d5]"
-                      onClick={() => {
-                        setQuery(m.text.slice(0, 40));
-                        nav.back();
-                      }}
-                    >
-                      {m.text}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          <div className="mt-4 space-y-2">
-            <button
-              disabled={!messages.length}
-              onClick={() => {
-                if (!confirmClear) return setConfirmClear(true);
-                clear();
-                nav.back();
-              }}
-              className={cn(
-                "h-[36px] w-full rounded-full border bg-[#232325] text-[12.5px] transition active:scale-[.98] disabled:opacity-50",
-                confirmClear ? "border-[#c9806a]/40 text-[#d99a86]" : "border-white/[0.1] text-[#d6d6d9]"
-              )}
-            >
-              {confirmClear ? `Apagar ${messages.length} mensagens${saved.length ? ", inclusive as salvas" : ""}?` : "Nova conversa"}
-            </button>
-            <button
-              onClick={() => {
-                system.update({ onboarded: false });
-                nav.back();
-              }}
-              className="h-[36px] w-full rounded-full border border-white/[0.1] bg-[#232325] text-[12.5px] text-[#d6d6d9] transition active:scale-[.98]"
-            >
-              Refazer configuração inicial
-            </button>
-          </div>
-        </Sheet>
+      {nav.sheet === "historico" && (
+        <HistoryDrawer store={store} activeId={activeId} conversations={conversations} projects={projects} onClose={nav.back} onFind={setQuery} />
       )}
     </div>
   );

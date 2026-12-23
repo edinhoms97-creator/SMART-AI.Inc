@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { cn } from "../utils/cn";
 
 /* ---------- Toggle (38 x 22) ---------- */
@@ -107,12 +107,19 @@ export function Chip({ icon, children, onClick, active }: { icon?: ReactNode; ch
 export const FIELD = "h-[36px] w-full rounded-[8px] border border-white/[0.1] bg-[#232325] px-[10px] text-[13px] text-[#f1f1f3] outline-none placeholder:text-[#6b6b70] focus:border-white/30";
 
 export function Field({ label, hint, ...props }: { label: string; hint?: ReactNode } & InputHTMLAttributes<HTMLInputElement>) {
+  const hintId = useId();
   return (
-    <label className="block">
-      <span className="text-[11px] text-[#8d8d92]">{label}</span>
-      <input {...props} autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="off" className={cn(FIELD, "mt-[5px]")} />
-      {hint && <span className="mt-[5px] block text-[10.5px] leading-[14px] text-[#7e7e83]">{hint}</span>}
-    </label>
+    <div>
+      <label className="block">
+        <span className="text-[11px] text-[#8d8d92]">{label}</span>
+        <input {...props} aria-describedby={hint ? hintId : undefined} autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="off" className={cn(FIELD, "mt-[5px]")} />
+      </label>
+      {hint && (
+        <p id={hintId} className="mt-[5px] text-[10.5px] leading-[14px] text-[#7e7e83]">
+          {hint}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -128,13 +135,17 @@ export function PrimaryButton({ children, ...props }: { children: ReactNode; onC
   );
 }
 
-/* ---------- Painel inferior ---------- */
-export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function useEscape(onClose: () => void) {
   useEffect(() => {
     const on = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);
   }, [onClose]);
+}
+
+/* ---------- Painel inferior ---------- */
+export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  useEscape(onClose);
   return (
     <div className="absolute inset-0 z-[55] flex flex-col justify-end bg-black/60" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div

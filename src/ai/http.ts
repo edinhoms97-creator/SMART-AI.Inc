@@ -1,6 +1,9 @@
 import { Capacitor, CapacitorHttp } from "@capacitor/core";
 import { ProviderError } from "./types";
 
+/** Limite para consultas rápidas (lista de modelos, validação de chave). */
+export const LIST_TIMEOUT_MS = 15_000;
+
 interface Req {
   url: string;
   headers?: Record<string, string>;
@@ -38,21 +41,32 @@ function networkError(url: string) {
   );
 }
 
-/** Extrai a mensagem dos formatos de erro de Gemini, OpenAI/OpenRouter e Ollama. */
+interface ErrorBody {
+  message?: string;
+  details?: { retryDelay?: string }[];
+  metadata?: { raw?: string };
+}
+
+/** Extrai a mensagem dos formatos de erro do Gemini, das APIs compatíveis com OpenAI e do Ollama. */
 export function toHttpError(status: number, raw: string, retryAfter?: string | null): ProviderError {
-  let detail = raw.trim().slice(0, 200);
+  let detail = raw.trim().slice(0, 300);
   let retryAfterMs = retryAfter && Number(retryAfter) > 0 ? Number(retryAfter) * 1000 : undefined;
   try {
     const json = JSON.parse(raw);
-    const err = (Array.isArray(json) ? json[0] : json)?.error ?? json;
-    detail = typeof err === "string" ? err : (err?.message ?? detail);
-    const delay = err?.details?.find?.((d: { retryDelay?: string }) => d.retryDelay)?.retryDelay;
-    if (delay) retryAfterMs = parseFloat(delay) * 1000;
+    const err: ErrorBody | string = (Array.isArray(json) ? json[0] : json)?.error ?? json;
+    if (typeof err === "string") detail = err;
+    else {
+      detail = err.message ?? detail;
+      // o OpenRouter esconde a causa em metadata.raw e só diz "Provider returned error"
+      if (/^provider returned error$/i.test(detail) && typeof err.metadata?.raw === "string") detail = err.metadata.raw.slice(0, 300);
+      const delay = err.details?.find?.((d) => d.retryDelay)?.retryDelay;
+      if (delay) retryAfterMs = parseFloat(delay) * 1000;
+    }
   } catch {
     // corpo não é JSON: usa o texto puro
   }
-  const kind = status === 429 ? "429" : status === 408 ? "timeout" : status >= 500 ? "5xx" : "config";
-  return new ProviderError(kind, `HTTP ${status}${detail ? `: ${detail}` : ""}`, { retryAfterMs });
+  const kind = status === 402 ? "402" : status === 429 ? "429" : status === 408 ? "timeout" : status >= 500 ? "5xx" : "config";
+  return new ProviderError(kind, `HTTP ${status}${detail ? `: ${detail}` : ""}`, { status, retryAfterMs });
 }
 
 /**
@@ -77,6 +91,9 @@ async function nativeFetch({ url, headers, body, timeoutMs }: Req): Promise<Resp
   }
 }
 
+/** Tempo total da resposta nativa, em múltiplos do tempo limite por inatividade. */
+const NATIVE_TOTAL_FACTOR = 4;
+
 /** Envia a requisição e entrega a resposta linha a linha (SSE e NDJSON). */
 export async function* streamLines(req: Req): AsyncGenerator<string> {
   const headers = { ...(req.body === undefined ? {} : { "Content-Type": "application/json" }), ...req.headers };
@@ -87,12 +104,12 @@ export async function* streamLines(req: Req): AsyncGenerator<string> {
 
   let timedOut = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const arm = () => {
+  const arm = (ms = req.timeoutMs) => {
     clearTimeout(timer);
     timer = setTimeout(() => {
       timedOut = true;
       ctl.abort();
-    }, req.timeoutMs);
+    }, ms);
   };
   const aborted = new Promise<never>((_, reject) => ctl.signal.addEventListener("abort", () => reject(ctl.signal.reason), { once: true }));
   aborted.catch(() => undefined);
@@ -109,6 +126,8 @@ export async function* streamLines(req: Req): AsyncGenerator<string> {
       });
     } catch (e) {
       if (ctl.signal.aborted || !Capacitor.isNativePlatform()) throw e;
+      // sem streaming nada chega até o fim: o limite por inatividade fica com a camada nativa
+      arm(req.timeoutMs * NATIVE_TOTAL_FACTOR);
       res = await Promise.race([nativeFetch({ ...req, headers }), aborted]);
     }
     if (!res.ok) throw toHttpError(res.status, await res.text(), res.headers.get("retry-after"));
@@ -118,10 +137,11 @@ export async function* streamLines(req: Req): AsyncGenerator<string> {
     let buffer = "";
     for (;;) {
       const { done, value } = await reader.read();
-      arm();
       buffer += decoder.decode(value, { stream: !done });
       const lines = buffer.split("\n");
       buffer = done ? "" : lines.pop()!;
+      // comentário SSE (": OPENROUTER PROCESSING") mantém a conexão aberta, mas não é progresso
+      if ([...lines, buffer].some((l) => l.trim() && !l.startsWith(":"))) arm();
       for (const line of lines) if (line.trim()) yield line.trim();
       if (done) return;
     }
@@ -175,14 +195,18 @@ export function createCollector(onText: (t: string) => void) {
       text += chunk;
       onText(text);
     },
-    finish(tokens?: number, seconds?: number, emptyReason?: string) {
+    finish({ tokens, seconds, truncated = false, emptyReason }: { tokens?: number; seconds?: number; truncated?: boolean; emptyReason?: string } = {}) {
       const totalMs = performance.now() - start;
-      if (!text.trim()) throw new ProviderError("config", emptyReason ?? "O modelo terminou sem gerar texto");
+      if (!text.trim()) {
+        if (truncated) throw new ProviderError("limite", "O modelo usou todo o max_tokens antes de escrever a resposta. Aumente o max_tokens desta IA ou use outro modelo.");
+        throw new ProviderError("config", emptyReason ?? "O modelo terminou sem gerar texto");
+      }
       return {
         text: text.trim(),
         firstTokenMs: firstTokenMs ?? totalMs,
         totalMs,
         tokensPerSecond: tokens ? tokens / (seconds || totalMs / 1000) : undefined,
+        truncated,
       };
     },
   };

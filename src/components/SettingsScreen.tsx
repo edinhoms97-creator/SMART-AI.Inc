@@ -1,16 +1,15 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { prettyModel } from "../ai/engine";
 import { SKILLS } from "../ai/skills";
-import type { ProviderId } from "../ai/types";
-import { activeSkill, TIMEOUT_OPTIONS } from "../state/settings";
-import type { AiSystem, OllamaNode } from "../state/useAiSystem";
+import { activeSkill } from "../state/settings";
+import type { AiSystem } from "../state/useAiSystem";
 import type { ScreenNav } from "../state/useScreenNav";
 import { cn } from "../utils/cn";
 import { matches } from "../utils/search";
-import { failureLabel } from "./AnswerCard";
-import { ArrowUpIcon, CheckCircleIcon, CheckIcon, CloseIcon, MenuIcon, SearchIcon, SpinnerIcon } from "./icons";
+import { AiQueue } from "./AiQueue";
+import { AiSheet } from "./AiSheet";
+import { failureLabel, failureSource } from "./AnswerCard";
+import { CloseIcon, MenuIcon, SearchIcon } from "./icons";
 import { StatusBar } from "./Phone";
-import { PROVIDER_NAME, ProviderSheet } from "./ProviderSheet";
 import { Bar, Chip, FIELD, PrimaryButton, Sheet, Toast, Toggle, useToast } from "./ui";
 
 const SearchContext = createContext("");
@@ -42,42 +41,6 @@ function TextAction({ children, onClick, label }: { children: ReactNode; onClick
   );
 }
 
-function NodeRow({ node, active, onToggle, withToggle }: { node: OllamaNode; active: boolean; onToggle: (v: boolean) => void; withToggle: boolean }) {
-  const [dot, status] = !node.enabled ? ["#6b6b70", "Desligado"] : !node.reachable ? ["#d99a86", "Sem conexão"] : active ? ["#3dbf6b", "Ativo"] : ["#e5a93d", "Pronto"];
-  return (
-    <div
-      role={withToggle ? undefined : "switch"}
-      aria-checked={withToggle ? undefined : node.enabled}
-      aria-label={withToggle ? undefined : `${node.tag}: alternar`}
-      tabIndex={withToggle ? undefined : 0}
-      onClick={withToggle ? undefined : () => onToggle(!node.enabled)}
-      onKeyDown={
-        withToggle
-          ? undefined
-          : (e) => {
-              if (e.key !== "Enter" && e.key !== " ") return;
-              e.preventDefault(); // espaço rolaria o painel
-              onToggle(!node.enabled);
-            }
-      }
-      className={cn("flex items-center", !withToggle && "cursor-pointer outline-none transition active:opacity-70")}
-    >
-      <span className="mr-[7px] h-[8px] w-[8px] shrink-0 rounded-full transition-colors" style={{ background: dot, boxShadow: node.enabled ? `0 0 6px ${dot}66` : "none" }} />
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-[14px] font-medium leading-[18px] text-[#f1f1f3]">{node.tag}</div>
-        <div className="flex h-[14px] items-center gap-[8px] text-[10.5px] text-[#86868b]">
-          <span>
-            {status}
-            {node.enabled && node.reachable && node.latencyMs > 0 ? ` • ${node.latencyMs}ms` : ""}
-          </span>
-          {active && node.reachable && <Bar value={node.latencyMs / 25} height={4} className="w-[40px]" />}
-        </div>
-      </div>
-      {withToggle && <Toggle checked={node.enabled} onChange={onToggle} label={`Ligar nó ${node.tag}`} />}
-    </div>
-  );
-}
-
 function Metric({ label, value, fill }: { label: string; value: string; fill: number }) {
   return (
     <div>
@@ -87,57 +50,6 @@ function Metric({ label, value, fill }: { label: string; value: string; fill: nu
       </div>
       <Bar value={fill} height={5} className="mt-[6px]" />
     </div>
-  );
-}
-
-/** Chave mascarada + teste de conexão, no formato do card Gemini do mockup. */
-function KeyCard({ provider, title, terms, system, onEdit }: { provider: "gemini" | "openai"; title: string; terms: string; system: AiSystem; onEdit: () => void }) {
-  const { apiKey, models } = system.settings[provider];
-  const { status, ms, message } = system.checks[provider];
-  const configured = !!models.length;
-  const testing = status === "testing";
-  const ok = status === "ok";
-  return (
-    <Card title={title} terms={terms} className="pb-[12px] pt-[14px]" action={configured && <TextAction label={`Editar ${title}`} onClick={onEdit}>Editar</TextAction>}>
-      <CardTitle>{title}</CardTitle>
-      <p className={cn(DESC, "mt-[5px] truncate")}>
-        {configured ? `${prettyModel(models[0])} • ${testing ? "Testando…" : ok ? `Conectada · ${ms}ms` : status === "error" ? "Falhou" : "Não testada"}` : "Não configurado"}
-      </p>
-      <div className="mt-[10px] flex items-center gap-[7px]">
-        <button
-          type="button"
-          aria-label={`${title}: editar`}
-          onClick={onEdit}
-          className="flex h-[26px] w-[133px] items-center justify-between rounded-[8px] border border-white/[0.1] bg-[#232325] px-[10px] text-[11px] tracking-[0.02em] text-[#d6d6d9]"
-        >
-          <span className="font-medium">{apiKey ? `···· ···· ···· ${apiKey.slice(-4)}` : "Sem chave"}</span>
-          {configured && (
-            <span
-              className={cn(
-                "flex h-[14px] w-[14px] items-center justify-center rounded-full text-white transition-colors",
-                testing ? "bg-transparent text-[#bdbdc2]" : ok ? "bg-[#3dbf6b]" : status === "error" ? "bg-[#c9806a]" : "bg-[#6b6b70]"
-              )}
-            >
-              {testing ? <SpinnerIcon size={13} /> : ok ? <CheckIcon size={9} strokeWidth={3.2} /> : status === "error" ? <CloseIcon size={9} strokeWidth={3.2} /> : null}
-            </span>
-          )}
-        </button>
-        <button
-          type="button"
-          onClick={configured ? () => void system.check(provider) : onEdit}
-          disabled={testing}
-          className={cn(
-            "flex h-[26px] w-[101px] items-center justify-center gap-[5px] rounded-[8px] border bg-[#232325] text-[11px] transition active:scale-95",
-            "border-white/[0.1] text-[#d6d6d9] hover:bg-[#2a2a2d]",
-            testing && "cursor-wait opacity-80"
-          )}
-        >
-          {testing ? <SpinnerIcon size={12} /> : <CheckCircleIcon size={12} />}
-          {testing ? "Testando…" : configured ? "Teste conexão" : "Configurar"}
-        </button>
-      </div>
-      {status === "error" && <p className="mt-[8px] text-[10.5px] leading-[14px] text-[#d99a86] [overflow-wrap:anywhere]">{message}</p>}
-    </Card>
   );
 }
 
@@ -179,22 +91,16 @@ function SkillSheet({ system, onClose }: { system: AiSystem; onClose: () => void
 const time = (at: number) => new Date(at).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 export function SettingsScreen({ system, nav, bleed }: { system: AiSystem; nav: ScreenNav; bleed: boolean }) {
-  const { settings, update, nodes, toggleNode, metrics, active, targets, log, clearLog, checks, check } = system;
+  const { settings, update, metrics, log, clearLog } = system;
   const { msg, show } = useToast();
   const [query, setQuery] = useState<string | null>(null);
   const [showAllLog, setShowAllLog] = useState(false);
   const dash = "—";
   const { latencyMs, tokensPerSecond, memory } = metrics;
   const skill = activeSkill(settings);
-  const canSheet = settings.onboarded; // no primeiro uso, quem abre os painéis é o onboarding
-
-  const raise = (id: ProviderId) =>
-    update((s) => {
-      const i = s.order.indexOf(id);
-      const order = [...s.order];
-      [order[i - 1], order[i]] = [order[i], order[i - 1]];
-      return { order };
-    });
+  // no primeiro uso, quem abre os painéis é o onboarding
+  const aiSheet = settings.onboarded && nav.sheet?.startsWith("ia:") ? nav.sheet.slice(3) : null;
+  const editing = settings.ais.find((a) => a.id === aiSheet);
 
   return (
     <div className="relative h-full w-full bg-[#121213] text-white" style={{ backgroundImage: "radial-gradient(90% 40% at 50% 0%, rgba(255,255,255,.04), transparent 70%)" }}>
@@ -256,42 +162,11 @@ export function SettingsScreen({ system, nav, bleed }: { system: AiSystem; nav: 
               </div>
             </Card>
 
-            {/* Nós Ollama */}
-            <Card
-              title="Nós Ollama local"
-              terms={`ollama modelo url servidor ${nodes.map((n) => n.tag).join(" ")}`}
-              className="pb-[13px] pt-[14px]"
-              action={settings.ollama.baseUrl && <TextAction label="Editar Ollama" onClick={() => nav.openSheet("ollama")}>Editar</TextAction>}
-            >
-              <CardTitle>Nós Ollama local</CardTitle>
-              {nodes.length ? (
-                <div className="mt-[10px]">
-                  {nodes.map((n, i) => (
-                    <div key={n.tag}>
-                      {i > 0 && <div className="my-[9px] ml-[15px] h-px bg-white/[0.08]" />}
-                      <NodeRow node={n} active={active?.provider === "ollama" && active.model === n.tag} withToggle={i === 0} onToggle={(v) => toggleNode(n.tag, v)} />
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <>
-                  <p className={cn(DESC, "mt-[5px]")}>{settings.ollama.baseUrl ? "Nenhum modelo encontrado no servidor" : "Não configurado"}</p>
-                  <div className="mt-[10px] flex">
-                    <Chip onClick={() => nav.openSheet("ollama")}>Configurar Ollama</Chip>
-                  </div>
-                </>
-              )}
-              {checks.ollama.status === "error" && (
-                <div className="mt-[10px] space-y-[8px]">
-                  <p className="text-[10.5px] leading-[14px] text-[#d99a86] [overflow-wrap:anywhere]">{checks.ollama.message}</p>
-                  <div className="flex">
-                    <Chip onClick={() => void check("ollama")}>Tentar de novo</Chip>
-                  </div>
-                </div>
-              )}
+            <Card title="Fila de IAs" terms={`provedor modelo api key chave ordem prioridade timeout max_tokens adicionar ${settings.ais.map((a) => `${a.name} ${a.model}`).join(" ")}`} className="pb-[13px] pt-[14px]">
+              <CardTitle>Fila de IAs</CardTitle>
+              <p className={cn(DESC, "mt-[5px]")}>Se a 1ª falhar, a próxima ativa responde</p>
+              <AiQueue system={system} nav={nav} />
             </Card>
-
-            <KeyCard provider="gemini" title="Chave Gemini" terms="google ai studio api key modelo" system={system} onEdit={() => nav.openSheet("gemini")} />
 
             {/* Consumo e Latência */}
             <Card title="Consumo e Latência" terms="métricas velocidade tokens vram memória" className="pb-[14px] pt-[14px]">
@@ -310,8 +185,6 @@ export function SettingsScreen({ system, nav, bleed }: { system: AiSystem; nav: 
                 />
               </div>
             </Card>
-
-            <KeyCard provider="openai" title="OpenAI / OpenRouter" terms="api key chave base url compatível modelo" system={system} onEdit={() => nav.openSheet("openai")} />
 
             {/* Skill */}
             <Card title="Skill ativa" terms={`system prompt preset dupla passagem planejar executar ${SKILLS.map((s) => s.name).join(" ")}`} className="pb-[13px] pt-[14px]" action={<TextAction label="Editar system prompt" onClick={() => nav.openSheet("skill")}>Editar</TextAction>}>
@@ -341,41 +214,6 @@ export function SettingsScreen({ system, nav, bleed }: { system: AiSystem; nav: 
               </div>
             </Card>
 
-            {/* Fila */}
-            <Card title="Fila de provedores" terms="ordem prioridade rotatividade tempo limite timeout" className="pb-[13px] pt-[14px]">
-              <CardTitle>Fila de provedores</CardTitle>
-              <p className={cn(DESC, "mt-[5px]")}>Em 429, 5xx, timeout ou queda, o próximo da fila responde</p>
-              <ol className="mt-[6px] divide-y divide-white/[0.08]">
-                {settings.order.map((id, i) => {
-                  const models = targets.filter((t) => t.provider === id).map((t) => t.model);
-                  return (
-                    <li key={id} className="flex items-center gap-[9px] py-[8px]">
-                      <span className="w-[8px] text-[11px] tabular-nums text-[#86868b]">{i + 1}</span>
-                      <div className="min-w-0 flex-1">
-                        <div className={cn("text-[12.5px] leading-[16px]", models.length ? "text-[#f1f1f3]" : "text-[#7e7e83]")}>{PROVIDER_NAME[id]}</div>
-                        <div className={cn(DESC, "truncate")}>{models.join(" → ") || "Fora da fila"}</div>
-                      </div>
-                      {i > 0 && (
-                        <button type="button" aria-label={`Subir ${PROVIDER_NAME[id]}`} onClick={() => raise(id)} className="flex h-[26px] w-[30px] items-center justify-center rounded-[8px] border border-white/[0.12] bg-white/[0.05] text-[#bcbcc1] active:scale-95">
-                          <ArrowUpIcon size={13} />
-                        </button>
-                      )}
-                    </li>
-                  );
-                })}
-              </ol>
-              <div className="mt-[4px] flex items-center justify-between">
-                <span className="text-[11px] text-[#8d8d92]">Tempo limite</span>
-                <div className="flex gap-[5px]">
-                  {TIMEOUT_OPTIONS.map((t) => (
-                    <Chip key={t} active={settings.timeoutS === t} onClick={() => update({ timeoutS: t })}>
-                      {t}s
-                    </Chip>
-                  ))}
-                </div>
-              </div>
-            </Card>
-
             {/* Log */}
             <Card title="Log de fallback" terms="motivo falhas histórico erro 429" className="pb-[13px] pt-[14px]" action={log.length > 0 && <TextAction label="Limpar log" onClick={clearLog}>Limpar</TextAction>}>
               <CardTitle>Log de fallback</CardTitle>
@@ -388,9 +226,9 @@ export function SettingsScreen({ system, nav, bleed }: { system: AiSystem; nav: 
                         <span className="shrink-0 text-[10.5px] tabular-nums text-[#7e7e83]">{time(e.at)}</span>
                       </div>
                       <div className="text-[#d2d2d5]">
-                        {e.from} → {e.to ?? "sem alternativa"}
+                        {failureSource(e)} → {e.to ?? "sem alternativa"}
                       </div>
-                      <div className="line-clamp-2 text-[10.5px] leading-[14px] text-[#7e7e83]">{e.detail}</div>
+                      <div className="line-clamp-3 text-[10.5px] leading-[14px] text-[#7e7e83]">{e.detail}</div>
                     </li>
                   ))}
                 </ul>
@@ -405,12 +243,20 @@ export function SettingsScreen({ system, nav, bleed }: { system: AiSystem; nav: 
             </Card>
           </div>
         </SearchContext>
+        <button
+          type="button"
+          onClick={() => {
+            if (bleed) nav.back(); // o onboarding fica sobre o chat
+            update({ onboarded: false });
+          }}
+          className="mt-[14px] w-full py-[8px] text-[12px] text-[#86868b]"
+        >
+          Refazer configuração inicial
+        </button>
       </div>
 
       <Toast msg={msg} bottom={22} />
-      {canSheet && (nav.sheet === "ollama" || nav.sheet === "gemini" || nav.sheet === "openai") && (
-        <ProviderSheet key={nav.sheet} provider={nav.sheet} system={system} onClose={nav.back} />
-      )}
+      {(editing || aiSheet === "nova") && <AiSheet key={aiSheet} ai={editing} system={system} onClose={nav.back} />}
       {nav.sheet === "skill" && <SkillSheet key={skill.id} system={system} onClose={nav.back} />}
     </div>
   );

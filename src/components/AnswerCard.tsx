@@ -1,13 +1,23 @@
 import { useEffect, useRef, useState } from "react";
 import type { FailureEvent } from "../ai/types";
-import type { Msg } from "../state/useChat";
+import type { Msg } from "../state/chatStore";
 import { cn } from "../utils/cn";
 import { AlertIcon, BookmarkIcon, CheckIcon, CopyIcon, RefreshIcon } from "./icons";
 import { Markdown } from "./Markdown";
 import { Chip } from "./ui";
 
-const KIND_LABEL: Record<FailureEvent["kind"], string> = { "429": "HTTP 429", "5xx": "erro do servidor", timeout: "timeout", rede: "sem conexão", config: "configuração" };
-export const failureLabel = (e: FailureEvent) => KIND_LABEL[e.kind] + (e.simulated ? " (simulado)" : "");
+const KIND_LABEL: Record<FailureEvent["kind"], string> = {
+  "402": "HTTP 402",
+  "429": "HTTP 429",
+  "5xx": "Erro do servidor",
+  timeout: "Timeout",
+  rede: "Sem conexão",
+  limite: "max_tokens esgotado",
+  config: "Configuração",
+};
+export const failureLabel = (e: FailureEvent) => (e.status ? `HTTP ${e.status}` : KIND_LABEL[e.kind]) + (e.simulated ? " (simulado)" : "");
+/** "Gemini · gemini-3.5-flash-lite" */
+export const failureSource = (e: FailureEvent) => (e.name && e.name !== e.from ? `${e.name} · ${e.from}` : e.from);
 
 const PHASE_LABEL = { planejar: "Planejando…", executar: "Executando o plano…", responder: "Gerando resposta…" };
 
@@ -17,9 +27,10 @@ interface Props {
   onSave: () => void;
   onEnableFallback: () => void;
   onConfigure: () => void;
+  onContinue: () => void;
 }
 
-export function AnswerCard({ m, onRegen, onSave, onEnableFallback, onConfigure }: Props) {
+export function AnswerCard({ m, onRegen, onSave, onEnableFallback, onConfigure, onContinue }: Props) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
@@ -37,6 +48,7 @@ export function AnswerCard({ m, onRegen, onSave, onEnableFallback, onConfigure }
 
   const error = m.status === "error";
   const pending = m.status === "pending";
+  const attempts = m.events ?? [];
   const usedFallback = m.status === "done" && !!m.events?.length;
 
   return (
@@ -52,16 +64,16 @@ export function AnswerCard({ m, onRegen, onSave, onEnableFallback, onConfigure }
       {usedFallback && (
         <div className="mb-2 inline-flex max-w-full items-center gap-1.5 rounded-full border border-[#e5a93d]/30 bg-[#e5a93d]/10 px-2 py-[2px] text-[10px] font-medium text-[#e8c786]">
           <span className="h-[5px] w-[5px] shrink-0 rounded-full bg-[#e5a93d]" />
-          <span className="truncate">Fallback · {m.label}</span>
+          <span className="truncate">Fallback · {m.ai ?? m.model}</span>
         </div>
       )}
       {error && (
         <div className="mb-1.5 flex items-center gap-1.5 text-[10.5px] font-medium text-[#d99a86]">
-          <AlertIcon size={12} /> Sem resposta
+          <AlertIcon size={12} /> Sem resposta{attempts.length > 1 && ` · ${attempts.length} tentativas`}
         </div>
       )}
 
-      {m.text && (error ? <p className="text-[13.5px] leading-[19px] text-[#ececee] [overflow-wrap:anywhere]">{m.text}</p> : <Markdown text={m.text} />)}
+      {m.text && !(error && attempts.length) && (error ? <p className="text-[13.5px] leading-[19px] text-[#ececee] [overflow-wrap:anywhere]">{m.text}</p> : <Markdown text={m.text} />)}
 
       {pending && (
         <div className={cn("flex items-center gap-2 py-1 text-[12px] text-[#a9a9ae]", m.text && "mt-1.5")}>
@@ -71,22 +83,33 @@ export function AnswerCard({ m, onRegen, onSave, onEnableFallback, onConfigure }
             ))}
           </span>
           <span className="min-w-0 [overflow-wrap:anywhere]">
-            {m.after && !m.text ? `${m.after.from}: ${failureLabel(m.after)} · redirecionando para ${m.label}…` : PHASE_LABEL[m.phase ?? "responder"]}
+            {m.retryInMs
+              ? `${m.ai} recusou por excesso de uso ou instabilidade. Nova tentativa em ${Math.ceil(m.retryInMs / 1000)}s…`
+              : m.after && !m.text
+                ? `${m.after.name ?? m.after.from}: ${failureLabel(m.after)} · tentando ${m.ai}…`
+                : PHASE_LABEL[m.phase ?? "responder"]}
           </span>
         </div>
       )}
 
       {!pending && (
         <>
-          {!!m.events?.length && (
-            <ul className="mt-2 space-y-[2px] text-[10.5px] leading-[14px] text-[#86868b] [overflow-wrap:anywhere]">
-              {m.events.map((e, i) => (
+          {attempts.length > 0 && (
+            <ol aria-label="Tentativas" className={cn("text-[#86868b] [overflow-wrap:anywhere]", error ? "space-y-[7px] text-[12px] leading-[16px]" : "mt-2 space-y-[3px] text-[10.5px] leading-[14px]")}>
+              {attempts.map((e, i) => (
                 <li key={i}>
-                  {e.from}: {failureLabel(e)}
-                  {e.to ? ` → ${e.to}` : ""}
+                  <span className={error ? "block text-[#ececee]" : "text-[#a9a9ae]"}>
+                    {error && `${i + 1}. `}
+                    {failureSource(e)}
+                    {!error && ": "}
+                  </span>
+                  <span className={cn(error && "text-[#d99a86]")}>
+                    {!e.status && `${failureLabel(e)}: `}
+                    {e.detail}
+                  </span>
                 </li>
               ))}
-            </ul>
+            </ol>
           )}
           {m.plan && (
             <details className="mt-2 text-[11px] text-[#a9a9ae]">
@@ -98,11 +121,12 @@ export function AnswerCard({ m, onRegen, onSave, onEnableFallback, onConfigure }
           )}
           {m.model && (
             <p className="mt-[9px] text-[10.5px] leading-[14px] text-[#7e7e83] [overflow-wrap:anywhere]">
-              Respondido por <span className="text-[#bcbcc1]">{m.model}</span>
+              Respondido por <span className="text-[#bcbcc1]">{m.ai && m.ai !== m.model ? `${m.ai} · ${m.model}` : m.model}</span>
               {m.skill && ` · ${m.skill}`}
               {m.ms !== undefined && ` · ${(m.ms / 1000).toFixed(1)}\u00a0s`}
             </p>
           )}
+          {m.truncatedAt && <p className="mt-[6px] text-[10.5px] leading-[14px] text-[#e8c786]">Resposta cortada no limite de {m.truncatedAt} tokens desta IA.</p>}
           <div className="mt-[10px] flex flex-wrap items-center gap-[6px]">
             {error ? (
               <>
@@ -127,6 +151,7 @@ export function AnswerCard({ m, onRegen, onSave, onEnableFallback, onConfigure }
                 <Chip icon={<BookmarkIcon size={11} fill={m.saved ? "currentColor" : "none"} />} onClick={onSave} active={m.saved}>
                   {m.saved ? "Salvo" : "Salvar"}
                 </Chip>
+                {m.truncatedAt && <Chip onClick={onContinue}>Continuar</Chip>}
               </>
             )}
           </div>

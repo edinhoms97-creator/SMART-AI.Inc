@@ -48,11 +48,16 @@ try {
 
   await page.getByText("Ollama local").first().click();
   await page.getByLabel("Base URL").fill(HOST);
-  await page.getByText("Testar e buscar modelos").click();
-  await page.getByText("Conexão OK").waitFor();
+  await page.getByText("Buscar modelos disponíveis").click();
+  await page.getByText(/modelos? encontrados?/).waitFor();
+  await page.getByLabel("Modelo (ID)").fill(MODEL);
+  await page.getByLabel("max_tokens").fill("64");
+  await page.getByLabel("Timeout (segundos)").fill("180");
+  await page.getByRole("button", { name: "Testar conexão" }).click();
+  await page.getByRole("dialog").getByText(/^OK · \d+ ms$/).waitFor({ timeout: LONG });
   report(`Ollama em HTTP pela rede (${HOST}) conectado`);
   await shot("2-ollama");
-  await page.getByText("Salvar", { exact: true }).click();
+  await page.getByRole("dialog").getByText("Salvar", { exact: true }).click();
   await page.getByText("Começar", { exact: true }).click();
 
   await page.getByPlaceholder("Pergunte").fill("What is the capital of France?");
@@ -62,12 +67,12 @@ try {
   await page.waitForTimeout(800);
   await shot("3-resposta");
 
-  await page.getByLabel("Abrir Painel de Controle").click();
+  await page.getByLabel("Configurações", { exact: true }).click();
   await page.waitForTimeout(800);
   await shot("4-painel");
   await device.shell("input keyevent 4");
   await page
-    .getByLabel("Abrir Painel de Controle")
+    .getByLabel("Configurações", { exact: true })
     .waitFor({ timeout: 8000 })
     .catch(async () => {
       const state = await page.evaluate(() => JSON.stringify({ h: history.state, n: history.length, foco: document.activeElement?.tagName, alturaVisivel: visualViewport.height }));
@@ -77,26 +82,41 @@ try {
     });
   report("Botão voltar retorna do Painel ao Chat");
 
-  // derruba o nó local e deixa a API compatível assumir
+  await page.getByLabel("Conversas", { exact: true }).click();
+  await page.getByRole("dialog").getByText("What is the capital of France?").waitFor();
+  await page.waitForTimeout(500);
+  await shot("5-conversas");
+  await page.getByRole("dialog").getByText("Nova conversa", { exact: true }).click();
+  await page.getByText("Respondido por").first().waitFor({ state: "detached" });
+  report("Menu lateral lista a conversa e abre uma nova");
+
+  // cascata real: porta fechada, modelo inexistente (HTTP 404) e por fim a API compatível
   await page.evaluate(
     ([host, model]) => {
       const key = "assistente-ia/settings";
       const s = JSON.parse(localStorage.getItem(key));
-      s.ollama.baseUrl = "http://10.0.2.2:9";
-      s.openai = { baseUrl: `${host}/v1`, apiKey: "", models: [model] };
+      const local = s.ais.find((a) => a.adapter === "ollama");
+      const compat = { ...local, adapter: "openai", baseUrl: `${host}/v1`, apiKey: "" };
+      s.ais = [
+        { ...local, id: "1", name: "Fora do ar", baseUrl: "http://10.0.2.2:9" },
+        { ...compat, id: "2", name: "Sem modelo", model: "nao-existe" },
+        { ...compat, id: "3", name: "Terceira", model },
+      ];
       localStorage.setItem(key, JSON.stringify(s));
     },
     [HOST, MODEL]
   );
   await page.reload();
+  await page.getByLabel("Conversas", { exact: true }).click();
+  await page.getByRole("dialog").getByText("What is the capital of France?").click();
   await page.getByText("Respondido por").first().waitFor();
   report("Configuração e conversa persistiram após recarregar");
   await page.getByPlaceholder("Pergunte").fill("Say hello");
   await page.getByLabel("Enviar").click();
-  await page.getByText("Fallback ·").waitFor({ timeout: LONG });
-  report("Fallback real: nó local fora do ar, a API compatível respondeu");
+  await page.getByText("Fallback · Terceira").waitFor({ timeout: LONG });
+  report(`Cascata real: ${JSON.stringify(await page.getByLabel("Tentativas").innerText())} e a Terceira respondeu`);
   await page.waitForTimeout(800);
-  await shot("5-fallback");
+  await shot("6-fallback");
 } catch (e) {
   await shot("erro").catch(() => undefined);
   const log = execSync(`adb logcat -d -t 400 | grep -iE "capacitor|chromium|AndroidRuntime|${PKG}" | tail -25 || true`).toString();

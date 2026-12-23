@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ScreenId } from "../spec";
 
-export type SheetId = "ollama" | "gemini" | "openai" | "skill" | "perfil";
+/** ia:<id> edita uma IA da fila; ia:nova adiciona. */
+export type SheetId = `ia:${string}` | "skill" | "historico";
 
 interface NavState {
   screen: ScreenId;

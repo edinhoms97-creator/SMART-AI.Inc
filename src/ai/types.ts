@@ -1,4 +1,20 @@
-export type ProviderId = "ollama" | "gemini" | "openai";
+export type AdapterId = "gemini" | "openai" | "ollama";
+
+/** Uma IA da fila: um modelo em um provedor, com seus próprios limites. */
+export interface AiConfig {
+  id: string;
+  /** Nome de exibição. */
+  name: string;
+  adapter: AdapterId;
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+  /** Teto de tokens de cada resposta. */
+  maxTokens: number;
+  /** Tempo máximo sem receber dados, em segundos. */
+  timeoutS: number;
+  enabled: boolean;
+}
 
 export interface ChatMessage {
   role: "user" | "assistant";
@@ -12,6 +28,8 @@ export interface ChatRequest {
   signal: AbortSignal;
   /** Tempo máximo sem receber dados: vale para o primeiro token e entre trechos. */
   timeoutMs: number;
+  /** Teto de tokens da resposta, enviado em toda chamada. */
+  maxTokens: number;
   /** Recebe o texto acumulado a cada trecho. */
   onText: (text: string) => void;
 }
@@ -21,39 +39,46 @@ export interface ChatResult {
   firstTokenMs: number;
   totalMs: number;
   tokensPerSecond?: number;
+  /** A resposta parou no teto de tokens. */
+  truncated?: boolean;
 }
 
-/** Um modelo específico em um provedor: a unidade da fila de fallback. */
-export interface Target {
-  key: string;
-  provider: ProviderId;
-  model: string;
-  label: string;
-}
+/** limite = o modelo gastou o teto de tokens sem escrever a resposta. */
+export type FailureKind = "402" | "429" | "5xx" | "timeout" | "rede" | "limite" | "config";
 
-export type FailureKind = "429" | "5xx" | "timeout" | "rede" | "config";
+interface ErrorDetails {
+  /** Código HTTP real, quando houve resposta. */
+  status?: number;
+  retryAfterMs?: number;
+  simulated?: boolean;
+}
 
 export class ProviderError extends Error {
   readonly kind: FailureKind;
+  readonly status?: number;
   readonly retryAfterMs?: number;
   readonly simulated: boolean;
-  constructor(kind: FailureKind, message: string, opts: { retryAfterMs?: number; simulated?: boolean } = {}) {
+  constructor(kind: FailureKind, message: string, d: ErrorDetails = {}) {
     super(message);
     this.kind = kind;
-    this.retryAfterMs = opts.retryAfterMs;
-    this.simulated = opts.simulated ?? false;
-  }
-  /** Erros de configuração (chave inválida, modelo inexistente) precisam ser corrigidos, não contornados. */
-  get retryable() {
-    return this.kind !== "config";
+    this.status = d.status;
+    this.retryAfterMs = d.retryAfterMs;
+    this.simulated = d.simulated ?? false;
   }
 }
 
+/** Uma tentativa que falhou. */
 export interface FailureEvent {
   at: number;
+  /** Nome de exibição da IA; ausente em registros de versões antigas. */
+  name?: string;
+  /** Modelo que falhou. */
   from: string;
+  /** Quem assumiu, ou null se ninguém. */
   to: string | null;
   kind: FailureKind;
+  status?: number;
+  /** Mensagem real do provedor. */
   detail: string;
   simulated: boolean;
 }
