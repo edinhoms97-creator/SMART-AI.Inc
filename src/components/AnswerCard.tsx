@@ -103,10 +103,7 @@ export function AnswerCard({ m, onRegen, onSave, onEnableFallback, onConfigure, 
                     {failureSource(e)}
                     {!error && ": "}
                   </span>
-                  <span className={cn(error && "text-[#d99a86]")}>
-                    {!e.status && `${failureLabel(e)}: `}
-                    {e.detail}
-                  </span>
+                  <span className={cn(error && "text-[#d99a86]")}>{e.detail}</span>
                 </li>
               ))}
             </ol>

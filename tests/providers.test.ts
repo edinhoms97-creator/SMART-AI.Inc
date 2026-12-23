@@ -124,7 +124,7 @@ describe("fila e fallback", () => {
       r.on("close", () => clearInterval(id));
     });
     const r = await run([cloud(hang, "a"), cloud(await serve(openaiOk("ok")), "b")]).p;
-    expect(r.events).toMatchObject([{ kind: "timeout", to: "b", detail: "Sem resposta em 0.4s" }]);
+    expect(r.events).toMatchObject([{ kind: "timeout", to: "b", detail: "Timeout: sem resposta em 0.4s" }]);
   });
 
   it("servidor fora do ar passa à próxima", async () => {

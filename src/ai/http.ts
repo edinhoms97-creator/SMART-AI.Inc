@@ -86,7 +86,7 @@ async function nativeFetch({ url, headers, body, timeoutMs }: Req): Promise<Resp
     });
     return new Response(typeof res.data === "string" ? res.data : JSON.stringify(res.data), { status: res.status, headers: res.headers });
   } catch (e) {
-    if (/time.?out/i.test(String(e))) throw new ProviderError("timeout", `Sem resposta em ${timeoutMs / 1000}s`);
+    if (/time.?out/i.test(String(e))) throw new ProviderError("timeout", `Timeout: sem resposta em ${timeoutMs / 1000}s`);
     throw networkError(url);
   }
 }
@@ -147,7 +147,7 @@ export async function* streamLines(req: Req): AsyncGenerator<string> {
     }
   } catch (e) {
     if (req.signal?.aborted) throw e;
-    if (timedOut) throw new ProviderError("timeout", `Sem resposta em ${req.timeoutMs / 1000}s`);
+    if (timedOut) throw new ProviderError("timeout", `Timeout: sem resposta em ${req.timeoutMs / 1000}s`);
     if (e instanceof ProviderError) throw e;
     throw networkError(req.url);
   } finally {
