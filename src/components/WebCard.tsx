@@ -2,13 +2,12 @@ import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } 
 import { createPortal } from "react-dom";
 import { Capacitor } from "@capacitor/core";
 import { cn } from "../utils/cn";
-import { COPY_LABEL, useCopy } from "../utils/clipboard";
 import { readJson, removeKey, writeJson } from "../utils/storage";
 import { buildPage } from "../web/build";
 import { arenaPackage, buildMapping, mappingMarkdown, type Mapping, type RawMeasure } from "../web/mapping";
 import type { WebProject } from "../web/project";
-import { CheckIcon, CloseIcon, CopyIcon, DesktopIcon, ExpandIcon, PhoneIcon } from "./icons";
-import { Chip, useEscape } from "./ui";
+import { CloseIcon, DesktopIcon, ExpandIcon, PhoneIcon } from "./icons";
+import { Chip, CopyChip, useEscape } from "./ui";
 
 type Device = "mobile" | "desktop";
 const SCREEN: Record<Device, { w: number; h: number }> = { mobile: { w: 390, h: 844 }, desktop: { w: 1280, h: 800 } };
@@ -207,15 +206,6 @@ function DeviceButtons({ device, onChange }: { device: Device; onChange: (d: Dev
       {icon}
     </Chip>
   ));
-}
-
-function CopyChip({ text, label = "Copiar", disabled }: { text: () => string; label?: string; disabled?: boolean }) {
-  const { state, copy } = useCopy();
-  return (
-    <Chip icon={state === "ok" ? <CheckIcon size={11} /> : <CopyIcon size={11} />} disabled={disabled} onClick={() => void copy(text())}>
-      {state === "idle" ? label : COPY_LABEL[state]}
-    </Chip>
-  );
 }
 
 const CODE = "no-scrollbar max-h-[320px] overflow-auto rounded-[8px] border border-white/[0.1] bg-black/40 p-[10px] font-mono text-[10px] leading-[15px] text-[#cfd5cc]";

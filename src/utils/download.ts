@@ -1,6 +1,6 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
 
-const Gallery = registerPlugin<{ save(o: { data: string; name: string; type: string }): Promise<void> }>("Gallery");
+const Files = registerPlugin<{ save(o: { data: string; name: string; type: string; gallery: boolean }): Promise<void> }>("Files");
 
 const toBase64 = (blob: Blob) =>
   new Promise<string>((resolve, reject) => {
@@ -10,17 +10,24 @@ const toBase64 = (blob: Blob) =>
     reader.readAsDataURL(blob);
   });
 
-/** Salva na galeria no Android, ou baixa pelo navegador. Devolve a mensagem para o usuário. */
-export async function downloadImage(blob: Blob): Promise<string> {
-  const ext = blob.type.split("/")[1]?.replace("jpeg", "jpg").replace(/\+.*/, "") || "png";
-  const name = `assistente-ia-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-")}.${ext}`;
-  if (Capacitor.isNativePlatform()) {
-    await Gallery.save({ data: await toBase64(blob), name, type: blob.type });
-    return "Imagem salva na galeria";
-  }
+const stamp = () => new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-");
+
+async function save(blob: Blob, name: string, gallery: boolean) {
+  if (Capacitor.isNativePlatform()) return Files.save({ data: await toBase64(blob), name, type: blob.type, gallery });
   const url = URL.createObjectURL(blob);
-  const a = Object.assign(document.createElement("a"), { href: url, download: name });
-  a.click();
+  Object.assign(document.createElement("a"), { href: url, download: name }).click();
   window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
-  return "Imagem baixada";
+}
+
+/** Salva na galeria no Android, ou baixa pelo navegador. Devolve a mensagem para o usuário. */
+export async function saveImage(blob: Blob): Promise<string> {
+  const ext = blob.type.split("/")[1]?.replace("jpeg", "jpg").replace(/\+.*/, "") || "png";
+  await save(blob, `neura-ai-${stamp()}.${ext}`, true);
+  return Capacitor.isNativePlatform() ? "Imagem salva na galeria" : "Imagem baixada";
+}
+
+/** Salva em Downloads/Neura AI no Android, ou baixa pelo navegador. */
+export async function saveFile(blob: Blob, name: string): Promise<string> {
+  await save(blob, name, false);
+  return Capacitor.isNativePlatform() ? "Salvo em Downloads/Neura AI" : "Arquivo baixado";
 }

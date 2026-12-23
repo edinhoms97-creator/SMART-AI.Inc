@@ -3,6 +3,7 @@ import { testAi } from "../ai/catalog";
 import { forcedFailure } from "../ai/debug";
 import { tierBlock } from "../ai/tier";
 import { answer, AnswerError, buildQueue, explainEmpty, type Answer, type Progress } from "../ai/engine";
+import { DELIVERY_INSTRUCTION } from "../ai/skills";
 import { ollamaMemory } from "../ai/ollama";
 import type { AiConfig, ChatMessage, FailureEvent } from "../ai/types";
 import { readJson, writeJson } from "../utils/storage";
@@ -99,7 +100,7 @@ export function useAiSystem() {
         autoFallback: s.autoFallback,
         twoPass: s.twoPass && !continuing,
         image,
-        system: activeSkill(s).prompt,
+        system: [activeSkill(s).prompt, DELIVERY_INSTRUCTION].filter(Boolean).join("\n\n"),
         messages,
         signal,
         forced: forcedFailure(),

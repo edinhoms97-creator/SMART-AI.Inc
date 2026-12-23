@@ -4,6 +4,8 @@ import type { Msg } from "../state/chatStore";
 import { cn } from "../utils/cn";
 import { COPY_LABEL, useCopy } from "../utils/clipboard";
 import { webProject } from "../web/project";
+import { answerFiles } from "../files/answer";
+import { AnswerFiles } from "./AnswerFiles";
 import { GeneratedImage } from "./GeneratedImage";
 import { AlertIcon, BookmarkIcon, CheckIcon, CopyIcon, RefreshIcon } from "./icons";
 import { Markdown } from "./Markdown";
@@ -42,6 +44,7 @@ export function AnswerCard({ m, onRegen, onSave, onEnableFallback, onConfigure, 
   const { state, copy } = useCopy();
   // só com a resposta pronta: durante a geração o código ainda está incompleto
   const web = useMemo(() => (m.status === "done" ? webProject(m.text) : null), [m.status, m.text]);
+  const { files, zips } = useMemo(() => (m.status === "done" ? answerFiles(m.text) : { files: [], zips: [] }), [m.status, m.text]);
 
   const error = m.status === "error";
   const pending = m.status === "pending";
@@ -72,11 +75,12 @@ export function AnswerCard({ m, onRegen, onSave, onEnableFallback, onConfigure, 
 
       {m.text && !(error && attempts.length) && (error ? <p className="text-[13.5px] leading-[19px] text-[#ececee] [overflow-wrap:anywhere]">{m.text}</p> : web ? (
         <>
-          {web.before && <Markdown text={web.before} />}
+          {web.before && <Markdown text={web.before} onNotice={onNotice} />}
           <WebCard key={m.text} id={m.id} project={web} onExpand={onExpand} />
-          {web.after && <Markdown text={web.after} />}
+          {web.after && <Markdown text={web.after} onNotice={onNotice} />}
         </>
-      ) : <Markdown text={m.text} />)}
+      ) : <Markdown text={m.text} pending={pending} onNotice={onNotice} />)}
+      <AnswerFiles files={files} zips={zips} onNotice={onNotice} />
       {m.images?.map((id) => <div key={id} className={cn(m.text && "mt-2")}><GeneratedImage id={id} alt="Imagem gerada pela IA" onSaved={onNotice} /></div>)}
 
       {pending && (
@@ -116,7 +120,7 @@ export function AnswerCard({ m, onRegen, onSave, onEnableFallback, onConfigure, 
             <details className="mt-2 text-[11px] text-[#a9a9ae]">
               <summary className="cursor-pointer">Ver plano</summary>
               <div className="mt-1.5 border-l border-white/[0.17] pl-2.5 opacity-80">
-                <Markdown text={m.plan} />
+                <Markdown text={m.plan} onNotice={onNotice} />
               </div>
             </details>
           )}

@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Assistente IA</string>
-    <string name="title_activity_main">Assistente IA</string>
+    <string name="app_name">Neura AI</string>
+    <string name="title_activity_main">Neura AI</string>
     <string name="package_name">inc.smartai.assistente</string>
     <string name="custom_url_scheme">inc.smartai.assistente</string>
 </resources>

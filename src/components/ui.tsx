@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useId, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import type { Tier } from "../ai/types";
+import { COPY_LABEL, useCopy } from "../utils/clipboard";
 import { cn } from "../utils/cn";
+import { CheckIcon, CopyIcon } from "./icons";
 
 /* ---------- Toggle (38 x 22) ---------- */
 export function Toggle({
@@ -104,6 +106,15 @@ export function Chip({ icon, children, onClick, active, label, disabled }: { ico
       {icon}
       {children}
     </button>
+  );
+}
+
+export function CopyChip({ text, label = "Copiar", disabled }: { text: () => string; label?: string; disabled?: boolean }) {
+  const { state, copy } = useCopy();
+  return (
+    <Chip icon={state === "ok" ? <CheckIcon size={11} /> : <CopyIcon size={11} />} disabled={disabled} onClick={() => void copy(text())}>
+      {state === "idle" ? label : COPY_LABEL[state]}
+    </Chip>
   );
 }
 

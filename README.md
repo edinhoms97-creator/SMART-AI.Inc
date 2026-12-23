@@ -1,4 +1,4 @@
-# SMART-AI.Inc
+# Neura AI
 
 Assistente de IA mobile (Chat + Painel de Controle) em React, TypeScript, Vite e Tailwind, como PWA e app Android (Capacitor). As respostas vêm sempre de um provedor real, configurado pelo usuário.
 
@@ -58,6 +58,24 @@ Quando a resposta traz HTML/CSS/JS ou um componente React, ela ganha um card com
 
 **Copiar Pacote p/ Arena** junta o prompt de clonagem, o mapeamento e o código.
 
+### Balão de copiar e arquivos
+
+Toda resposta de texto leva, junto da skill, instruções de entrega (`DELIVERY_INSTRUCTION` em `src/ai/skills.ts`). A IA escreve blocos com uma abertura especial, e o app os transforma:
+
+| Bloco | Resultado |
+| --- | --- |
+| ` ```copiar ` | Balão que copia tudo com um toque |
+| ` ```html arquivo=index.html ` | Arquivo com botão Baixar |
+| ` ```css arquivo=css/a.css zip=site.zip ` | Arquivo que também entra no `site.zip` |
+
+- **PDF e DOCX** saem de Markdown; **XLSX**, de CSV (várias abas e fórmulas); **PNG, JPG e WebP**, de um desenho em SVG. HTML, CSS, JS, JSON, CSV, MD, SVG, código etc. são gravados como texto. Imagens geradas por modelos de imagem podem ser salvas em PNG, JPG ou WebP.
+- O PDF aceita só o alfabeto latino e perde os emojis; para outros alfabetos, use DOCX.
+- PPTX, áudio, vídeo e executáveis não são gerados: o app avisa em vez de criar um arquivo que não abre.
+- Um arquivo cortado pelo `max_tokens` só pode ser baixado depois de **Continuar**.
+- No Android, ficam em Downloads/Neura AI (imagens geradas, em Imagens/Neura AI).
+
+No campo de mensagem, Enter quebra a linha; só o botão envia.
+
 ### Conversas
 
 O menu à esquerda abre as conversas recentes, os projetos e as respostas salvas, guardados no aparelho.
@@ -76,11 +94,12 @@ A skill ativa vira o system prompt da chamada. Com **Dupla passagem**, o modelo 
 ## Estrutura
 
 - `src/ai/`: clientes dos provedores, tipos e padrões das IAs (`catalog.ts`), fila (`engine.ts`), skills e simulação de falhas
+- `src/files/`: leitura dos blocos de entrega e montagem de PDF, DOCX, XLSX, imagens e ZIP
 - `src/web/`: extração do código das respostas, montagem do iframe (`frame/` roda dentro dele) e mapeamento
 - `src/state/`: configurações, estado dos provedores, conversas, navegação e responsividade
 - `src/components/`: telas e painéis
 - `src/spec.ts`: tokens e bounding boxes medidos na tela, exibidos por `SpecPanel.tsx`
-- `tests/`: `providers` (servidores HTTP locais), `tier` (Free/Pago e imagens), `web` (preview, mapeamento e cópia), `state` (fila, migração e conversas), `ollama.integration` (Ollama real) e `android.e2e` (APK no emulador)
+- `tests/`: `providers` (servidores HTTP locais), `tier` (Free/Pago e imagens), `web` (preview, mapeamento e cópia), `files` (balão, formatos e pacotes), `state` (fila, migração e conversas), `ollama.integration` (Ollama real) e `android.e2e` (APK no emulador)
 
 ## Parâmetros de URL
 

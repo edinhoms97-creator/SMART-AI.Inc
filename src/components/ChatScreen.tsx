@@ -171,7 +171,7 @@ export function ChatScreen({ system, nav, onOpenSettings }: { system: AiSystem; 
 
         {query === null ? (
           <h1 className="absolute left-4 top-[calc(104px+var(--shift))] text-[26px] font-bold leading-[34px] tracking-[-0.025em] text-[#0e0e10]">
-            Assistente IA
+            Neura AI
           </h1>
         ) : (
           <input
@@ -283,13 +283,9 @@ export function ChatScreen({ system, nav, onOpenSettings }: { system: AiSystem; 
           rows={1}
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
-            e.preventDefault();
-            submit(input);
-          }}
           placeholder={listening ? "Ouvindo…" : draw ? "Descreva a imagem..." : system.canDraw ? "Pergunte algo..." : "Pergunte qualquer coisa..."}
-          enterKeyHint="send"
+          // Enter quebra a linha; só o botão envia
+          enterKeyHint="enter"
           className="no-scrollbar min-w-0 flex-1 resize-none bg-transparent leading-[19px] text-[13px] text-white overflow-x-hidden outline-none placeholder:whitespace-nowrap placeholder:text-[#7d7d82]"
         />
         {system.canDraw && (

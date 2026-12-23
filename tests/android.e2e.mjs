@@ -24,6 +24,14 @@ export default function App() {
   const [n, setN] = useState(0);
   return <main className="grid gap-4 bg-slate-100 p-4 md:grid-cols-2"><Cartao nome="Um" /><Cartao nome="Dois" /><button className="rounded-lg bg-emerald-600 p-3 text-white" onClick={() => setN(n + 1)}>Cliques: {n}</button></main>;
 }`;
+const block = (info, body) => `\`\`\`${info}\n${body}\n\`\`\``;
+const DELIVERY = [
+  block("copiar", "Olá! Sua encomenda chegou.\nPode retirar até as 18h."),
+  block("markdown arquivo=proposta.pdf zip=kit.zip", "# Proposta\n\nOlá, **São Paulo**."),
+  block("csv arquivo=vendas.xlsx zip=kit.zip", "Produto,Total\nCafé,10"),
+  block("svg arquivo=logo.png zip=kit.zip", '<svg viewBox="0 0 100 50"><rect width="100" height="50" fill="#c00"/></svg>'),
+  block("jsx arquivo=notas.jsx zip=kit.zip", "export const nota = 1;"),
+].join("\n\n");
 const calls = [];
 const PORT = 4600;
 const fake = http.createServer((req, res) => {
@@ -35,7 +43,8 @@ const fake = http.createServer((req, res) => {
     calls.push(model);
     res.writeHead(200, cors);
     if (req.url.endsWith("/images/generations")) return res.end(JSON.stringify({ data: [{ b64_json: PNG }] }));
-    const content = /tela/.test(messages.at(-1).content) ? `Pronto:\n\n\`\`\`jsx\n${APP}\n\`\`\`` : "Certo.";
+    const last = messages.at(-1).content;
+    const content = /entregas/.test(last) ? DELIVERY : /tela/.test(last) ? `Pronto:\n\n\`\`\`jsx\n${APP}\n\`\`\`` : "Certo.";
     res.end(`data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: "stop" }] })}\n\n`);
   });
 });
@@ -176,12 +185,44 @@ try {
   report("Free Only: a IA Paga, 1ª da fila e permitida, não recebeu nenhuma chamada");
   await page.getByLabel("Copiar mensagem").last().click();
   await page.getByText("Copiado!").waitFor();
-  await page.getByPlaceholder("Pergunte").tap();
+  await page.getByPlaceholder("Pergunte").click();
   await device.shell("input keyevent 279"); // colar, pela área de transferência do Android
   await page.waitForTimeout(1500);
   assert.equal(await page.getByPlaceholder("Pergunte").inputValue(), long, "o texto colado difere da mensagem");
   report(`Copiar mensagem: ${long.length} caracteres e ${long.split("\n").length} linhas, coladas idênticas pela área de transferência do Android`);
   await page.getByPlaceholder("Pergunte").fill("");
+
+  const field = page.getByPlaceholder("Pergunte");
+  await field.click();
+  await device.shell("input text linha1");
+  await device.shell("input keyevent 66"); // Enter do teclado do Android
+  await device.shell("input text linha2");
+  await page.waitForTimeout(1000);
+  assert.equal(await field.inputValue(), "linha1\nlinha2", "Enter deve só quebrar a linha");
+  assert.equal(calls.length, 1, "Enter não pode enviar");
+  await field.fill("");
+  report("Enter do teclado quebra a linha e não envia");
+
+  await ask("mande as entregas");
+  await page.getByLabel("Mensagem para copiar").click();
+  await page.getByText("Copiado!").waitFor();
+  await field.click();
+  await device.shell("input keyevent 279");
+  await page.waitForTimeout(800);
+  assert.equal(await field.inputValue(), "Olá! Sua encomenda chegou.\nPode retirar até as 18h.");
+  await field.fill("");
+  for (const name of ["proposta.pdf", "vendas.xlsx", "logo.png", "notas.jsx", "kit.zip"]) {
+    await page.getByRole("button", { name: `Baixar ${name}` }).click();
+    await page.getByText("Salvo em Downloads/Neura AI").waitFor();
+    await page.waitForTimeout(2200); // o aviso some antes do próximo
+  }
+  const downloads = "/sdcard/Download/Neura AI";
+  const magic = async (name) => (await device.shell(`head -c 4 '${downloads}/${name}' | xxd -p`)).toString().trim();
+  assert.deepEqual(await Promise.all(["proposta.pdf", "vendas.xlsx", "logo.png", "kit.zip"].map(magic)), ["25504446", "504b0304", "89504e47", "504b0304"]);
+  assert.match((await device.shell(`cat '${downloads}/notas.jsx'`)).toString(), /export const nota = 1;/);
+  assert.match((await device.shell(`unzip -l '${downloads}/kit.zip'`)).toString(), /proposta\.pdf[\s\S]*vendas\.xlsx[\s\S]*logo\.png[\s\S]*notas\.jsx/);
+  report("Balão copia com um toque; PDF, XLSX, PNG, JSX e ZIP salvos em Downloads/Neura AI com o formato certo");
+  await shot("8-arquivos");
 
   await ask("crie uma tela");
   const card = page.getByLabel("Preview da interface");
@@ -200,12 +241,12 @@ try {
   });
   assert.deepEqual(isolation, { origin: "null", app: "SecurityError", ponte: "undefined" });
   await page.waitForTimeout(800);
-  await shot("8-preview");
+  await shot("9-preview");
   await card.getByRole("tab", { name: "Mapeamento" }).click();
   await card.getByText("JSON", { exact: true }).click();
   const map = JSON.parse(await card.locator("pre").innerText());
   assert.deepEqual(map.componentes.map((c) => [c.nome, c.quantidade ?? 1]), [["App", 1], ["Cartao", 2], ["Button", 1]]);
-  await shot("9-mapeamento");
+  await shot("10-mapeamento");
   await card.getByText("Copiar Pacote p/ Arena").click();
   await card.getByText("Copiado!").waitFor();
   report("Preview React isolado (sem acesso às chaves nem à ponte nativa), mapeamento e pacote p/ Arena funcionam no WebView");
@@ -215,9 +256,9 @@ try {
   await page.getByText("Salvar imagem").click();
   await page.getByText("Imagem salva na galeria").waitFor();
   const saved = (await device.shell("content query --uri content://media/external/images/media --projection relative_path:_display_name:_size:is_pending")).toString();
-  assert.match(saved, /relative_path=Pictures\/Assistente IA\/, _display_name=assistente-ia-[\d-]+\.png, _size=70, is_pending=0/);
-  report("Imagem gerada aparece no chat e foi salva em Imagens/Assistente IA");
-  await shot("10-imagem");
+  assert.match(saved, /relative_path=Pictures\/Neura AI\/, _display_name=neura-ai-[\d-]+\.png, _size=70, is_pending=0/);
+  report("Imagem gerada aparece no chat e foi salva em Imagens/Neura AI");
+  await shot("11-imagem");
 } catch (e) {
   await shot("erro").catch(() => undefined);
   const log = execSync(`adb logcat -d -t 400 | grep -iE "capacitor|chromium|AndroidRuntime|${PKG}" | tail -25 || true`).toString();

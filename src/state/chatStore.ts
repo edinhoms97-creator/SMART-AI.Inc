@@ -1,3 +1,4 @@
+import { insideFence } from "../web/project";
 import { AnswerError, type Phase } from "../ai/engine";
 import { wantsImage } from "../ai/images";
 import type { ChatMessage, FailureEvent } from "../ai/types";
@@ -89,8 +90,8 @@ const OVERLAP_MIN = 12;
 
 /** Emenda a continuação, tirando a cerca reaberta e o trecho que o modelo repetiu. */
 export function joinContinuation(text: string, more: string) {
-  const fences = text.match(/^[ \t]*(```|~~~)/gm)?.length ?? 0;
-  const next = fences % 2 ? more.replace(/^\s*(```|~~~)[\w-]*[ \t]*\n/, "") : more;
+  // cerca com linguagem ou nome de arquivo é reabertura; sem nada, é o fechamento do bloco cortado
+  const next = insideFence(text) ? more.replace(/^\s*(`{3,}|~{3,})[ \t]*[^\s`][^\n`]*\n/, "") : more;
   for (let n = Math.min(OVERLAP_MAX, text.length, next.length); n >= OVERLAP_MIN; n--) if (text.endsWith(next.slice(0, n))) return text + next.slice(n);
   return text + next;
 }

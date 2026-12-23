@@ -25,7 +25,7 @@ export function Onboarding({ system, nav }: { system: AiSystem; nav: ScreenNav }
     <div className="absolute inset-0 z-40 flex flex-col bg-[#121213] text-white">
       <header className="relative h-[calc(196px+var(--shift))] shrink-0 rounded-b-[38px]" style={HEADER_STYLE}>
         <StatusBar tone="dark" />
-        <h1 className="absolute bottom-[58px] left-4 text-[26px] font-bold leading-[34px] tracking-[-0.025em] text-[#0e0e10]">Assistente IA</h1>
+        <h1 className="absolute bottom-[58px] left-4 text-[26px] font-bold leading-[34px] tracking-[-0.025em] text-[#0e0e10]">Neura AI</h1>
         <p className="absolute bottom-[25px] left-4 text-[14px] leading-[24px] text-[#6c6c71]">Conecte sua IA para começar</p>
       </header>
       <div className="no-scrollbar flex-1 overflow-y-auto px-4 pb-4 pt-5">

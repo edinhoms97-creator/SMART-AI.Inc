@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Assistente IA",
-  "short_name": "Assistente IA",
+  "name": "Neura AI",
+  "short_name": "Neura AI",
   "description": "Chat com IA local (Ollama) e fallback automático para Gemini.",
   "lang": "pt-BR",
   "start_url": "/",

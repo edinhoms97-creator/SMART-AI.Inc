@@ -42,14 +42,14 @@ jobs:
       - name: Conferir APK
         run: |
           mkdir -p out
-          cp android/app/build/outputs/apk/debug/app-debug.apk out/assistente-ia.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk out/neura-ai.apk
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$tools/apksigner" verify --print-certs out/assistente-ia.apk | tee cert.txt
-          "$tools/aapt2" dump badging out/assistente-ia.apk > badging.txt
+          "$tools/apksigner" verify --print-certs out/neura-ai.apk | tee cert.txt
+          "$tools/aapt2" dump badging out/neura-ai.apk > badging.txt
           grep -q "name='inc.smartai.assistente'" badging.txt
           grep -q "android.permission.INTERNET" badging.txt
-          (cd out && sha256sum assistente-ia.apk > assistente-ia.apk.sha256)
-          echo "::notice title=APK::$(grep -m1 ^package: badging.txt) | $(grep -m1 -i 'minSdk\|sdkVersion' badging.txt) | $(grep -m1 targetSdk badging.txt) | $(stat -c %s out/assistente-ia.apk) bytes | sha256 $(cut -c1-64 out/assistente-ia.apk.sha256) | $(grep -m1 SHA-256 cert.txt)"
+          (cd out && sha256sum neura-ai.apk > neura-ai.apk.sha256)
+          echo "::notice title=APK::$(grep -m1 ^package: badging.txt) | $(grep -m1 -i 'minSdk\|sdkVersion' badging.txt) | $(grep -m1 targetSdk badging.txt) | $(stat -c %s out/neura-ai.apk) bytes | sha256 $(cut -c1-64 out/neura-ai.apk.sha256) | $(grep -m1 SHA-256 cert.txt)"
 
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: out, if-no-files-found: error }
@@ -97,7 +97,7 @@ jobs:
           target: google_apis
           profile: pixel_6
           disable-animations: true
-          script: node tests/android.e2e.mjs out/assistente-ia.apk
+          script: node tests/android.e2e.mjs out/neura-ai.apk
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -119,18 +119,18 @@ jobs:
         run: |
           version=$(node -p "require('./package.json').version")
           cat > notes.md <<EOF
-          APK de teste do Assistente IA $version (build ${{ github.run_number }}), gerado do commit ${{ github.sha }}.
+          APK de teste do Neura AI $version (build ${{ github.run_number }}), gerado do commit ${{ github.sha }}.
 
           Assinado com a chave de teste do repositório. Não use esta assinatura para publicar na Play Store.
 
-          SHA-256: \`$(cut -c1-64 out/assistente-ia.apk.sha256)\`
+          SHA-256: \`$(cut -c1-64 out/neura-ai.apk.sha256)\`
           EOF
           gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
-          gh release create "$TAG" out/assistente-ia.apk out/assistente-ia.apk.sha256 --target "$GITHUB_SHA" --prerelease --title "Assistente IA $version (teste, build ${{ github.run_number }})" --notes-file notes.md
+          gh release create "$TAG" out/neura-ai.apk out/neura-ai.apk.sha256 --target "$GITHUB_SHA" --prerelease --title "Neura AI $version (teste, build ${{ github.run_number }})" --notes-file notes.md
 
       - name: Conferir o link público
         run: |
-          url="https://github.com/$GITHUB_REPOSITORY/releases/download/apk-teste/assistente-ia.apk"
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/apk-teste/neura-ai.apk"
           curl -fsSL --retry 5 --retry-all-errors -o baixado.apk "$url"
-          cmp baixado.apk out/assistente-ia.apk
+          cmp baixado.apk out/neura-ai.apk
           echo "::notice title=Download::$url OK, $(stat -c %s baixado.apk) bytes, sha256 $(sha256sum baixado.apk | cut -c1-64)"

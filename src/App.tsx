@@ -56,7 +56,7 @@ export default function App() {
       {!bleed && (
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 px-5 py-4">
           <div>
-            <div className="text-[13px] font-semibold tracking-tight text-white">Assistente IA · Visão dupla</div>
+            <div className="text-[13px] font-semibold tracking-tight text-white">Neura AI · Visão dupla</div>
             <div className="text-[11px] text-[#86868b]">Chat + Painel de Controle · estado compartilhado entre as telas</div>
           </div>
           <div className="flex gap-2">
@@ -80,7 +80,7 @@ export default function App() {
       >
         <div {...slot("chat")}>
           <Scaled scale={scale} bleed={bleed}>
-            <Phone label="Tela 1 — Assistente IA" bare={bleed}>
+            <Phone label="Tela 1 — Neura AI" bare={bleed}>
               <ChatScreen system={system} nav={nav} onOpenSettings={openSettings} />
               {!system.settings.onboarded && <Onboarding system={system} nav={nav} />}
               {showBbox && !bleed && <BboxOverlay screen="chat" />}

@@ -1,3 +1,5 @@
+import { extension, parseInfo, safePath } from "../files/info";
+
 export interface CodeFile {
   name: string;
   lang: "html" | "css" | "js" | "jsx";
@@ -22,7 +24,12 @@ interface Block {
 }
 
 /** Blocos de código cercados por ``` ou ~~~. Uma cerca só fecha com outra igual ou maior, sem texto depois. */
-export function codeBlocks(text: string): Block[] {
+export const codeBlocks = (text: string): Block[] => scan(text).blocks;
+
+/** O texto termina dentro de um bloco que não fechou. */
+export const insideFence = (text: string) => scan(text).open;
+
+function scan(text: string): { blocks: Block[]; open: boolean } {
   const blocks: Block[] = [];
   let open: { fence: string; indent: number; info: string; start: number; from: number; lead: string } | null = null;
   let lead = "";
@@ -44,7 +51,7 @@ export function codeBlocks(text: string): Block[] {
     at = end;
   }
   // cerca nunca fechada: resposta cortada no limite de tokens, o código não está completo
-  return blocks;
+  return { blocks, open: !!open };
 }
 
 const FILE = /([\w@./-]*[\w-]\.(?:html?|css|jsx?|tsx?|mjs))\b/i;
@@ -61,7 +68,9 @@ const isServer = (code: string) => /\brequire\s*\(\s*["'](?!react)|\bmodule\.exp
 const isPage = (code: string) => /<(!doctype html|html|body|style)\b/i.test(code) || (code.match(/<[a-z][\w-]*[\s>]/gi) ?? []).length >= 3;
 
 function classify({ info, code }: Block): CodeFile["lang"] | null {
-  const lang = info.match(/^[\w+#-]*/)![0].toLowerCase();
+  const { lang, file } = parseInfo(info);
+  // um .svg ou .pdf pedido como arquivo, ou o README, não faz parte da página
+  if (file && !/^(html?|css|m?jsx?|tsx?)$/.test(extension(file))) return null;
   if (/^(html?|svg|xhtml)$/.test(lang) || (!lang || lang === "xml" ? /^\s*<(!doctype html|html|svg)\b/i.test(code) : false)) return isPage(code) ? "html" : null;
   if (lang === "css") return "css";
   if (/^(jsx|tsx|react|js|javascript|mjs|ts|typescript|)$/.test(lang)) {
@@ -75,7 +84,8 @@ const DEFAULT_NAME: Record<CodeFile["lang"], string> = { html: "index.html", css
 
 function fileName(b: Block, lang: CodeFile["lang"], taken: Set<string>) {
   const comment = b.code.slice(0, 200).match(/^\s*(?:\/\/|\/\*|<!--|\{\/\*)\s*([^\n]*)/)?.[1] ?? "";
-  const found = b.info.match(FILE)?.[1] ?? comment.match(FILE)?.[1] ?? b.lead.slice(-100).match(FILE)?.[1];
+  const { file } = parseInfo(b.info);
+  const found = (file && safePath(file)) ?? comment.match(FILE)?.[1] ?? b.lead.slice(-100).match(FILE)?.[1];
   const name = found?.replace(/^\.?\//, "") ?? DEFAULT_NAME[lang];
   if (!taken.has(name)) return name;
   for (let i = 2; ; i++) {
