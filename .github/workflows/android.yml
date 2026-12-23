@@ -103,23 +103,6 @@ jobs:
         if: always()
         with: { name: e2e-screenshots, path: e2e-out, if-no-files-found: ignore }
 
-  shots: # TEMPORARIO
-    needs: e2e
-    if: always()
-    runs-on: ubuntu-latest
-    permissions: { contents: write }
-    steps:
-      - uses: actions/download-artifact@v4
-        with: { name: e2e-screenshots, path: s }
-      - env: { GH_TOKEN: "${{ github.token }}" }
-        run: |
-          out=""
-          for f in s/*.png; do
-            sha=$(base64 -w0 "$f" | jq -Rs '{content:.,encoding:"base64"}' | gh api "repos/$GITHUB_REPOSITORY/git/blobs" --input - --jq .sha)
-            out="$out $(basename $f)=$sha"
-          done
-          echo "::notice title=shots::$out"
-
   release:
     needs: [build, e2e]
     runs-on: ubuntu-latest
@@ -144,3 +127,10 @@ jobs:
           EOF
           gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
           gh release create "$TAG" out/assistente-ia.apk out/assistente-ia.apk.sha256 --target "$GITHUB_SHA" --prerelease --title "Assistente IA $version (teste, build ${{ github.run_number }})" --notes-file notes.md
+
+      - name: Conferir o link público
+        run: |
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/apk-teste/assistente-ia.apk"
+          curl -fsSL --retry 5 --retry-all-errors -o baixado.apk "$url"
+          cmp baixado.apk out/assistente-ia.apk
+          echo "::notice title=Download::$url OK, $(stat -c %s baixado.apk) bytes, sha256 $(sha256sum baixado.apk | cut -c1-64)"
