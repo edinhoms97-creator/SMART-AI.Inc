@@ -181,7 +181,11 @@ try {
   await page.getByRole("dialog").waitFor({ state: "detached" });
   const ask = async (text) => {
     const before = await page.getByText("Respondido por").count();
-    await page.getByPlaceholder("Pergunte").fill(text);
+    // de uma vez, como ao colar: fill() digita linha a linha e leva minutos com 50 mil caracteres
+    await page.getByPlaceholder("Pergunte").evaluate((el, value) => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(el, value);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    }, text);
     await page.getByLabel("Enviar").click();
     await page.getByText("Respondido por").nth(before).waitFor();
   };
@@ -286,7 +290,7 @@ try {
 } catch (e) {
   await shot("erro").catch(() => undefined);
   const log = execSync(`adb logcat -d -t 400 | grep -iE "capacitor|chromium|AndroidRuntime|${PKG}" | tail -25 || true`).toString();
-  console.log(`::error title=E2E Android::${`${e.stack}\n${log}`.slice(0, 3500).replace(/%/g, "%25").replace(/\r?\n/g, "%0A")}`);
+  console.log(`::error title=E2E Android::${`${e.stack.slice(0, 1500)}\n${log}`.slice(0, 3500).replace(/%/g, "%25").replace(/\r?\n/g, "%0A")}`);
   process.exitCode = 1;
 } finally {
   fake.close();
