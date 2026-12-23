@@ -1,0 +1,85 @@
+@import "tailwindcss";
+
+/* Estilos exclusivos do modo tela cheia (celular real / WebView) */
+@custom-variant bleed (&:where([data-bleed] *));
+
+/* Inter embutida: funciona offline no APK/PWA */
+@font-face {
+  font-family: "Inter";
+  font-weight: 400;
+  font-display: swap;
+  src: url("@fontsource/inter/files/inter-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Inter";
+  font-weight: 500;
+  font-display: swap;
+  src: url("@fontsource/inter/files/inter-latin-500-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Inter";
+  font-weight: 600;
+  font-display: swap;
+  src: url("@fontsource/inter/files/inter-latin-600-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Inter";
+  font-weight: 700;
+  font-display: swap;
+  src: url("@fontsource/inter/files/inter-latin-700-normal.woff2") format("woff2");
+}
+
+:root {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+
+  /* Ajustes de safe-area, em px do mockup. Zerados na vitrine. */
+  --shift: 0px;
+  --lift: 0px;
+}
+
+/*
+ * Tela cheia: a barra de status simulada (40px) dá lugar à safe-area real do aparelho,
+ * e a base só sobe se os 21px do mockup não cobrirem o indicador de navegação.
+ * --scale vem do App.
+ */
+[data-bleed] {
+  --shift: calc(env(safe-area-inset-top, 0px) / var(--scale) - 40px);
+  --lift: max(0px, calc(env(safe-area-inset-bottom, 0px) / var(--scale) + 8px - 21px));
+}
+html:has([data-bleed]) {
+  overscroll-behavior: none;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  background: #0d0e0f;
+}
+
+button {
+  cursor: pointer;
+  font-family: inherit;
+}
+button:disabled {
+  cursor: default;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
