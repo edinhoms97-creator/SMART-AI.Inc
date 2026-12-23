@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import type { Tier } from "../ai/types";
-import { COPY_LABEL, useCopy } from "../utils/clipboard";
+import { COPY_LABEL, copyText, useCopy } from "../utils/clipboard";
 import { cn } from "../utils/cn";
 import { CheckIcon, CopyIcon } from "./icons";
 
@@ -89,12 +89,13 @@ export function Toast({ msg, bottom = 78, light = false }: { msg: string | null;
 }
 
 /* ---------- Chip de ação ---------- */
-export function Chip({ icon, children, onClick, active, label, disabled }: { icon?: ReactNode; children: ReactNode; onClick: () => void; active?: boolean; /** Nome acessível, para chips só com ícone. */ label?: string; disabled?: boolean }) {
+export function Chip({ icon, children, onClick, active, label, disabled, expanded }: { /** Para chips que abrem um painel. */ expanded?: boolean; icon?: ReactNode; children: ReactNode; onClick: () => void; active?: boolean; /** Nome acessível, para chips só com ícone. */ label?: string; disabled?: boolean }) {
   return (
     <button
       type="button"
       onClick={onClick}
       aria-pressed={active}
+      aria-expanded={expanded}
       aria-label={label}
       title={label}
       disabled={disabled}
@@ -112,7 +113,7 @@ export function Chip({ icon, children, onClick, active, label, disabled }: { ico
 export function CopyChip({ text, label = "Copiar", disabled }: { text: () => string; label?: string; disabled?: boolean }) {
   const { state, copy } = useCopy();
   return (
-    <Chip icon={state === "ok" ? <CheckIcon size={11} /> : <CopyIcon size={11} />} disabled={disabled} onClick={() => void copy(text())}>
+    <Chip icon={state === "ok" ? <CheckIcon size={11} /> : <CopyIcon size={11} />} disabled={disabled} onClick={() => void copy(() => copyText(text()))}>
       {state === "idle" ? label : COPY_LABEL[state]}
     </Chip>
   );

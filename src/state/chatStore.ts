@@ -1,5 +1,6 @@
 import { insideFence } from "../web/project";
 import { AnswerError, TRANSCRIBE_REQUEST, type Phase } from "../ai/engine";
+import { humanFailure } from "../ai/explain";
 import { slotFor, type SlotId } from "../ai/slots";
 import type { ChatMessage, FailureEvent } from "../ai/types";
 import { toBase64 } from "../utils/base64";
@@ -26,6 +27,7 @@ export interface Attachment {
 export interface Msg {
   id: string;
   role: "user" | "ai";
+  /** Só a resposta do modelo ou, em erro, um aviso curto. Rota e falhas nunca entram aqui: é o que se lê, copia e reenvia. */
   text: string;
   attachment?: Attachment;
   status?: "pending" | "done" | "error";
@@ -33,8 +35,6 @@ export interface Msg {
   /** Última falha antes do modelo atual assumir. */
   after?: FailureEvent;
   retryInMs?: number;
-  /** Por que o mesmo modelo será chamado de novo. */
-  retryAfter?: { status?: number };
   plan?: string;
   /** IA em uso: nome de exibição e modelo. */
   ai?: string;
@@ -55,6 +55,8 @@ export interface Msg {
   audio?: string;
   /** Como a resposta foi feita, quando foge do esperado. */
   note?: string;
+  /** Informação técnica, só em Detalhes. */
+  detail?: string;
   /** Por que a continuação desta resposta falhou. */
   continueError?: string;
   saved?: boolean;
@@ -154,8 +156,22 @@ export function buildContext(msgs: Msg[], answerId: string): ContextMessage[] {
     .map((m) => ({ role: m.role === "ai" ? "assistant" : "user", content: toContent(m), ...(m === latest && m.attachment?.media?.length ? { refs: m.attachment.media } : {}) }));
 }
 
+/** Separa o aviso para o usuário do erro cru do provedor. `ours`: a mensagem já é do app, escrita para ele. */
+function explain(raw: string, events: FailureEvent[] = [], fallbackDisabled = false, ours = true): Pick<Msg, "text" | "detail"> {
+  if (events.at(-1)?.detail === raw) return { text: humanFailure(events, fallbackDisabled) }; // já está na lista de falhas
+  return ours && !/\bHTTP \d{3}\b/.test(raw) ? { text: raw } : { text: humanFailure(events, fallbackDisabled), detail: raw };
+}
+
+/** Conversas salvas até a 1.6.0 guardavam erros crus no texto e nos avisos. */
+function clean(m: Msg): Msg {
+  if (m.status === "error") return { ...m, ...explain(m.text, m.events, m.fallbackDisabled) };
+  if (m.note?.startsWith("Voz: ")) return { ...m, note: undefined, detail: m.note };
+  const voice = m.note?.match(/^A voz não foi gerada: ([\s\S]+)/);
+  return voice ? { ...m, note: "A voz não foi gerada.", detail: `Voz: ${voice[1]}` } : m;
+}
+
 const readMessages = (key: string): Msg[] =>
-  (readJson<(Msg & { image?: boolean })[]>(key) ?? []).map(({ image, ...m }) => (image ? { ...m, slot: "image" as const } : m)).map((m) => (m.status === "pending" ? { ...m, status: "error", text: "A geração foi interrompida antes de terminar." } : m));
+  (readJson<(Msg & { image?: boolean })[]>(key) ?? []).map(({ image, ...m }) => (image ? { ...m, slot: "image" as const } : m)).map((m) => (m.status === "pending" ? { ...m, status: "error" as const, text: "A geração foi interrompida antes de terminar." } : m)).map(clean);
 
 /** Conversas e projetos, persistidos no aparelho. Cada conversa tem a sua geração, que continua ao trocar de conversa. */
 export class ChatStore {
@@ -246,7 +262,7 @@ export class ChatStore {
         if (this.running.get(id) !== ctl) return; // já encerrada: nada volta a “tentando…”
         partial = p.phase === "planejar" ? "" : p.text;
         if (p.after && !failures.includes(p.after)) failures.push(p.after);
-        this.patch(id, answerId, { phase: p.phase, ai: p.ai.name, model: p.ai.model, option: p.option, text: whole(partial), retryInMs: p.retryInMs, retryAfter: p.retryAfter && { status: p.retryAfter.status }, ...(p.after ? { after: p.after } : {}) }, false);
+        this.patch(id, answerId, { phase: p.phase, ai: p.ai.name, model: p.ai.model, option: p.option, text: whole(partial), retryInMs: p.retryInMs, ...(p.after ? { after: p.after } : {}) }, false);
       }, { slot, continuing: !!base });
       const alive = this.lib.conversations.some((c) => c.id === id);
       const keep = async (blob: Blob | undefined) => {
@@ -263,6 +279,7 @@ export class ChatStore {
         video: await keep(r.video),
         audio: (await keep(r.audio)) ?? base?.audio,
         note: r.note ?? base?.note,
+        detail: r.detail ?? base?.detail,
         plan: r.plan ?? base?.plan,
         ai: r.ai.name,
         model: r.ai.model,
@@ -284,12 +301,12 @@ export class ChatStore {
       else if (ctl.signal.aborted) result = partial ? { status: "done", text: partial, events: failures } : { ...nobody, status: "error", text: "Geração interrompida.", events: failures };
       else {
         const a = e instanceof AnswerError ? e : null;
-        result = { ...nobody, status: "error", text: errorText(e), events: a?.events ?? failures, fallbackDisabled: a?.fallbackDisabled };
+        result = { ...nobody, status: "error", events: a?.events ?? failures, fallbackDisabled: a?.fallbackDisabled, ...explain(errorText(e), a?.events ?? failures, a?.fallbackDisabled, !!a || (e as Error).name === "Error") };
       }
     }
     this.running.delete(id);
     ctl.abort(); // nada da requisição continua aberto
-    this.patch(id, answerId, { phase: undefined, after: undefined, retryInMs: undefined, retryAfter: undefined, ...result });
+    this.patch(id, answerId, { phase: undefined, after: undefined, retryInMs: undefined, ...result });
     this.emit();
   }
 
@@ -368,7 +385,7 @@ export class ChatStore {
   readonly move = (id: string, projectId: string | null) => this.setLibrary({ conversations: this.lib.conversations.map((c) => (c.id === id ? { ...c, projectId } : c)) });
 
   /** Respostas salvas em todas as conversas. */
-  readonly saved = () => this.lib.conversations.flatMap((c) => this.load(c.id).flatMap((m) => (m.saved ? [{ conversation: c, message: m }] : [])));
+  readonly saved = () => this.lib.conversations.flatMap((c) => this.load(c.id).flatMap((m) => (m.saved && m.status !== "error" ? [{ conversation: c, message: m }] : [])));
 
   /* ---------- projetos ---------- */
 

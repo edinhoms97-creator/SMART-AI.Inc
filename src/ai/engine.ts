@@ -18,7 +18,6 @@ export interface Progress {
   option: number;
   /** Sobrecarga (503): aguardando para a única repetição no mesmo modelo. */
   retryInMs?: number;
-  retryAfter?: ProviderError;
 }
 
 export interface Answer extends Omit<ChatResult, "firstTokenMs"> {
@@ -29,6 +28,8 @@ export interface Answer extends Omit<ChatResult, "firstTokenMs"> {
   audio?: Blob;
   /** O que o usuário precisa saber sobre como a resposta foi feita. */
   note?: string;
+  /** Informação técnica, fora da resposta. */
+  detail?: string;
   ai: AiConfig;
   /** Posição na fila de quem respondeu, a partir de 1. */
   option: number;
@@ -130,7 +131,7 @@ async function rotate<T>(o: AnswerOptions, slot: SlotId, queue: AiConfig[], phas
       const err = e instanceof ProviderError ? e : new ProviderError("5xx", e instanceof Error ? e.message : String(e));
       if (!retried && !started && worthRetry(err)) {
         retried = true;
-        o.onProgress({ phase, ai, option, text: "", after, retryInMs: retryMs, retryAfter: err });
+        o.onProgress({ phase, ai, option, text: "", after, retryInMs: retryMs });
         await sleep(retryMs, signal);
         continue;
       }
@@ -234,10 +235,10 @@ async function answerAudio(o: AnswerOptions, events: FailureEvent[]): Promise<An
   if (!text) return { ...done, totalMs: total(), note: "A resposta só tem código: não foi lida em voz alta." };
   try {
     const { ai, audio } = await rotate({ ...o, forced: null, onProgress: (p) => o.onProgress({ ...p, text: result.text }) }, "audio", voices, "falar", [], async (ai) => ({ audio: await speechWith(ai, { text, signal: o.signal }) }));
-    return { ...done, audio, totalMs: total(), note: `Voz: ${ai.name} · ${ai.model}${cut ? " (só o começo do texto)" : ""}` };
+    return { ...done, audio, totalMs: total(), detail: `Voz: ${ai.name} / ${ai.model}`, ...(cut ? { note: "A voz lê só o começo do texto." } : {}) };
   } catch (e) {
     if (!(e instanceof AnswerError)) throw e;
-    return { ...done, totalMs: total(), note: `A voz não foi gerada: ${e.message}` };
+    return { ...done, totalMs: total(), note: "A voz não foi gerada.", detail: `Voz: ${e.message}` };
   }
 }
 

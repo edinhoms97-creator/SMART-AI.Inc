@@ -1,8 +1,11 @@
 package inc.smartai.assistente;
 
 import android.Manifest;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ContentResolver;
 import android.content.ContentValues;
+import android.content.Context;
 import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.Build;
@@ -11,6 +14,7 @@ import android.provider.MediaStore;
 import android.util.Base64;
 import android.webkit.MimeTypeMap;
 import androidx.annotation.RequiresApi;
+import androidx.core.content.FileProvider;
 import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -42,6 +46,36 @@ public class FilesPlugin extends Plugin {
     private void afterPermission(PluginCall call) {
         if (getPermissionState("storage") == PermissionState.GRANTED) write(call);
         else call.reject("Sem permissão para salvar no aparelho");
+    }
+
+    /** Põe um PNG na área de transferência; quem colar recebe acesso só a este arquivo. */
+    @PluginMethod
+    public void copyImage(PluginCall call) {
+        String data = call.getString("data");
+        if (data == null) {
+            call.reject("Imagem ausente");
+            return;
+        }
+        String text = call.getString("text", "");
+        try {
+            File dir = new File(getContext().getCacheDir(), "copiadas");
+            if (!dir.exists() && !dir.mkdirs()) throw new IOException("não foi possível criar a pasta");
+            File[] old = dir.listFiles();
+            if (old != null) for (File f : old) f.delete();
+            // nome novo a cada cópia: outros apps guardam em cache pelo endereço
+            File file = new File(dir, "neura-ai-" + System.currentTimeMillis() + ".png");
+            try (OutputStream out = new FileOutputStream(file)) {
+                out.write(Base64.decode(data, Base64.DEFAULT));
+            }
+            Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", file);
+            boolean comment = text != null && !text.isEmpty();
+            String[] types = comment ? new String[] { "image/png", "text/plain" } : new String[] { "image/png" };
+            ClipData clip = new ClipData("Neura AI", types, new ClipData.Item(comment ? text : null, null, uri));
+            ((ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(clip);
+            call.resolve();
+        } catch (IOException | RuntimeException e) {
+            call.reject("Não foi possível copiar: " + e.getMessage());
+        }
     }
 
     private void write(PluginCall call) {

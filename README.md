@@ -74,15 +74,17 @@ Quando um modelo falha, o motivo real é registrado e o próximo é chamado na h
 | 401 ou servidor inacessível | avança e pula os outros modelos da chave, que teriam a mesma falha |
 | Limite diário dos gratuitos do OpenRouter | avança e pula os `:free` daquela chave |
 
-A fila é percorrida uma única vez por resposta. Se todos falharem, a geração é encerrada e o card lista cada tentativa.
+A fila é percorrida uma única vez por resposta. Se todos falharem, a geração é encerrada com um aviso curto; os erros ficam em **Detalhes**.
 
 **Rota ativa.** Se a opção 1 falha e outra responde, essa outra fica ativa naquele modo e atende as próximas mensagens, também depois de fechar o app (`src/ai/routes.ts`). O chip do topo fica amarelo. A opção 1 volta quando:
 
-- você toca em **Revalidar opção 1** (na última resposta ou no chip do topo), que faz uma chamada real e só volta se ela responder;
+- você toca em **Revalidar opção 1** (nos Detalhes da última resposta ou no chip do topo), que faz uma chamada real e só volta se ela responder;
 - você toca em **Voltar ao topo da fila**, sem teste;
 - a fila muda (ordem, chave, modelos, Free/Pago), ou a rota ativa falha e a opção 1 responde.
 
-O rodapé mostra modo, rota, posição na fila e tempo (`Code · Usando: Groq / openai/gpt-oss-120b · opt-3 · 1.4 s`), e acima dele ficam as opções que falharam (`Gemini opt-1 (gemini-3.8-flash): HTTP 503: …`).
+**Card de resposta.** O corpo só tem o que a IA respondeu, e **Copiar** copia só isso (nas respostas com imagem, a própria imagem). **Detalhes**, fechado por padrão, mostra modo, rota, posição na fila e tempo (`Code · Usando: Groq / openai/gpt-oss-120b · opt-3 · 1.4 s`), as opções que falharam naquela mensagem (`Gemini opt-1 (gemini-3.8-flash): HTTP 503: …`) e o plano da dupla passagem. Um ponto amarelo no botão indica que houve troca de IA. Os erros nunca entram no texto da mensagem, então não são copiados nem reenviados à IA.
+
+Os tamanhos de letra das mensagens são em px reais da tela (`--u` em `src/index.css`), porque a interface inteira é ampliada para caber no celular.
 
 ### Imagens
 

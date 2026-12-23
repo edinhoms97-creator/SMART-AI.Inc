@@ -1,7 +1,10 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { toBase64 } from "./base64";
 
-const Files = registerPlugin<{ save(o: { data: string; name: string; type: string; gallery: boolean }): Promise<void> }>("Files");
+const Files = registerPlugin<{ save(o: { data: string; name: string; type: string; gallery: boolean }): Promise<void>; copyImage(o: { data: string; text: string }): Promise<void> }>("Files");
+
+/** Android: a WebView não põe imagens na área de transferência. */
+export const copyNativeImage = async (png: Blob, text: string) => Files.copyImage({ data: await toBase64(png), text });
 
 const stamp = () => new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-");
 

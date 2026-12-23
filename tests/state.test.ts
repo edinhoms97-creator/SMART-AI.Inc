@@ -227,6 +227,61 @@ describe("conversas", () => {
     expect(store.send("de novo")).toBe(true);
   });
 
+  it("cada mensagem guarda só a própria resposta: falhas ficam à parte e não passam para a seguinte", async () => {
+    const quota = "HTTP 429: You exceeded your current quota. https://ai.google.dev/gemini-api/docs/rate-limits";
+    const failed: FailureEvent = { at: 1, name: "Gemini", from: "g1", option: 1, to: "m", kind: "429", status: 429, detail: quota, simulated: false };
+    const sent: string[] = [];
+    let turn = 0;
+    const store = new ChatStore(() => ({
+      settings: defaultSettings(),
+      can: () => true,
+      ask: async (messages, _s, onProgress) => {
+        sent.push(JSON.stringify(messages));
+        turn++;
+        if (turn === 3) throw new AnswerError(quota, [{ ...failed, to: null }], false);
+        if (turn === 1) onProgress({ phase: "responder", ai, option: 2, text: "", after: failed });
+        return { text: `Resposta ${turn}.`, totalMs: 1, ai, option: 2, events: turn === 1 ? [failed] : [] };
+      },
+    }));
+    for (const q of ["a", "b", "c", "d"]) {
+      store.send(q);
+      await settled();
+    }
+    const [first, second, third, fourth] = store.getSnapshot().messages.filter((m) => m.role === "ai");
+    expect(first).toMatchObject({ status: "done", text: "Resposta 1.", events: [failed], after: undefined });
+    expect(third).toMatchObject({ status: "error", text: "O limite de uso das IAs disponíveis foi atingido. Tente de novo mais tarde.", events: [{ detail: quota }] });
+    for (const [m, text] of [[second, "Resposta 2."], [fourth, "Resposta 4."]] as const) {
+      expect(m).toMatchObject({ status: "done", text });
+      expect(JSON.stringify(m)).not.toMatch(/429|quota|Gemini/);
+    }
+    expect(sent.join()).not.toMatch(/429|quota|limite de uso/); // nem o histórico enviado à IA
+  });
+
+  it("conversas antigas: o erro cru sai do texto e vai para os detalhes, sem mexer nas respostas", () => {
+    const failed = { at: 1, name: "A", from: "m", to: null, kind: "5xx", status: 503, detail: "HTTP 503: overloaded", simulated: false };
+    const ai = (id: string, p: object) => ({ id, role: "ai", status: "done", text: "", ...p });
+    const old = [
+      { id: "0", role: "user", text: "oi" },
+      ai("1", { status: "error", text: "HTTP 503: overloaded", events: [failed] }),
+      ai("2", { status: "error", text: "HTTP 400: bad request" }),
+      ai("3", { status: "error", text: "Nenhuma IA ativa na fila." }),
+      ai("4", { text: "HTTP 429 significa excesso de pedidos." }),
+      ai("5", { text: "fala", note: "A voz não foi gerada: HTTP 500: x" }),
+    ];
+    disk.set("assistente-ia/chat", JSON.stringify(old));
+    const generic = "Nenhuma IA conseguiu responder agora. Tente de novo em instantes.";
+    const expected = [
+      { text: "oi" },
+      { text: generic, events: [failed] },
+      { text: generic, detail: "HTTP 400: bad request" },
+      { text: "Nenhuma IA ativa na fila." },
+      { text: "HTTP 429 significa excesso de pedidos." },
+      { text: "fala", note: "A voz não foi gerada.", detail: "Voz: HTTP 500: x" },
+    ];
+    expect(make().getSnapshot().messages).toMatchObject(expected);
+    expect(make().getSnapshot().messages).toMatchObject(expected); // relido do disco
+  });
+
   it("a resposta chega à conversa certa depois de trocar", async () => {
     const store = make();
     store.send("a");

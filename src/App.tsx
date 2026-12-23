@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ChatScreen } from "./components/ChatScreen";
 import { Onboarding } from "./components/Onboarding";
-import { PHONE_H, PHONE_W, Phone } from "./components/Phone";
+import { PHONE_H, PHONE_W, Phone, SCREEN_W } from "./components/Phone";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { BboxOverlay, SpecDrawer } from "./components/SpecPanel";
 import { useAiSystem } from "./state/useAiSystem";
@@ -50,7 +50,7 @@ export default function App() {
     <div
       data-bleed={bleed || undefined}
       className="relative min-h-screen overflow-x-hidden text-white"
-      style={{ background: bleed ? "#121213" : SHOWCASE_BG, "--scale": scale } as CSSProperties}
+      style={{ background: bleed ? "#121213" : SHOWCASE_BG, "--scale": scale, "--u": `${bleed ? 1 / scale : SCREEN_W / 390}px` } as CSSProperties}
     >
       {/* toolbar */}
       {!bleed && (

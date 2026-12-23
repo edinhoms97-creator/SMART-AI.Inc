@@ -67,6 +67,19 @@ const fake = http.createServer((req, res) => {
 });
 fake.listen(PORT, "0.0.0.0");
 
+/** Respostas concluídas. */
+const answered = (page) => page.locator('[data-testid="resposta"][data-status="done"]');
+/** Abre os Detalhes da última resposta, longe da barra de mensagem, que cobre o fim da tela. */
+const openDetails = async (page) => {
+  const card = page.getByTestId("resposta").last();
+  const button = card.getByRole("button", { name: "Detalhes", exact: true });
+  await button.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
+  return card.getByRole("region", { name: "Detalhes da resposta" });
+};
+/** O card fechado não pode mostrar rota, tentativa nem erro. */
+const TELEMETRY = /HTTP \d|Fallback|opt-\d|Usando:|tentativa|overloaded|quota/i;
+
 const report = (msg) => {
   console.log(msg);
   if (process.env.GITHUB_ACTIONS) console.log(`::notice title=E2E Android::${msg}`);
@@ -130,7 +143,7 @@ try {
 
   await page.getByLabel("Mensagem", { exact: true }).fill("What is the capital of France?");
   await page.getByLabel("Enviar").click();
-  await page.getByTestId("respondido").first().waitFor({ timeout: LONG });
+  await answered(page).first().waitFor({ timeout: LONG });
   report(`Resposta real no APK: ${JSON.stringify((await page.locator(".md").first().innerText()).slice(0, 160))}`);
   await page.waitForTimeout(800);
   await shot("3-resposta");
@@ -155,7 +168,7 @@ try {
   await page.waitForTimeout(500);
   await shot("5-conversas");
   await page.getByRole("dialog").getByText("Nova conversa", { exact: true }).click();
-  await page.getByTestId("respondido").first().waitFor({ state: "detached" });
+  await answered(page).first().waitFor({ state: "detached" });
   report("Menu lateral lista a conversa e abre uma nova");
 
   // cascata real: porta fechada, modelo inexistente (HTTP 404) e por fim a API compatível
@@ -177,12 +190,15 @@ try {
   await page.reload();
   await page.getByLabel("Conversas", { exact: true }).click();
   await page.getByRole("dialog").getByText("What is the capital of France?").click();
-  await page.getByTestId("respondido").first().waitFor();
+  await answered(page).first().waitFor();
   report("Configuração e conversa persistiram após recarregar");
   await page.getByLabel("Mensagem", { exact: true }).fill("Say hello");
   await page.getByLabel("Enviar").click();
-  await page.getByText("Fallback · Terceira").waitFor({ timeout: LONG });
-  report(`Cascata real: ${JSON.stringify(await page.getByLabel("Tentativas").innerText())} e a Terceira respondeu`);
+  await answered(page).nth(1).waitFor({ timeout: LONG });
+  assert.doesNotMatch(await answered(page).last().innerText(), TELEMETRY);
+  const cascade = await openDetails(page);
+  await cascade.getByText("Terceira /").waitFor();
+  report(`Cascata real, só em Detalhes: ${JSON.stringify(await cascade.getByLabel("Tentativas").innerText())} e a Terceira respondeu`);
   await page.waitForTimeout(800);
   await shot("6-fallback");
 
@@ -208,14 +224,14 @@ try {
   await page.getByRole("dialog").getByText("Nova conversa", { exact: true }).click();
   await page.getByRole("dialog").waitFor({ state: "detached" });
   const ask = async (text) => {
-    const before = await page.getByTestId("respondido").count();
+    const before = await answered(page).count();
     // de uma vez, como ao colar: fill() digita linha a linha e leva minutos com 50 mil caracteres
     await page.getByLabel("Mensagem", { exact: true }).evaluate((el, value) => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(el, value);
       el.dispatchEvent(new Event("input", { bubbles: true }));
     }, text);
     await page.getByLabel("Enviar").click();
-    await page.getByTestId("respondido").nth(before).waitFor();
+    await answered(page).nth(before).waitFor();
   };
 
   /** Avisos somem em até 2 s: a espera começa antes da ação, senão um emulador lento os perde. */
@@ -233,7 +249,9 @@ try {
   await ask(long);
   assert.deepEqual(calls, ["Cota", "Gratis"], "429 no 1º modelo leva ao 2º da mesma chave, sem chamar a paga");
   assert(!("max_tokens" in sent), "no automático, nenhum teto é enviado");
-  const footer = await page.getByTestId("respondido").last().innerText();
+  assert.doesNotMatch(await answered(page).last().innerText(), TELEMETRY);
+  const route = async () => (await openDetails(page)).getByTestId("rota").innerText();
+  const footer = await route();
   assert.match(footer, /^Chat · Usando: Gratuita \/ Gratis · opt-2 · \d+\.\d\ss$/);
   report(`Rotação na mesma chave: 429 em "Cota", respondido por "${footer}"; a chave Paga, 1ª da fila, não foi chamada; sem max_tokens no automático`);
   await seen("Copiado!", () => page.getByLabel("Copiar mensagem").last().click());
@@ -297,7 +315,9 @@ try {
   since();
   await ask("continua no que respondeu?");
   assert.deepEqual(since(), ["Gratis"], "o modelo que falhou não pode ser chamado de novo");
+  assert.equal(await (await openDetails(page)).getByLabel("Tentativas").count(), 0, "a falha anterior não aparece na resposta seguinte");
   down = 503;
+  await openDetails(page);
   await tap(page.getByRole("button", { name: "Revalidar opção 1" }));
   await page.getByText("Opção 1 ainda falha (HTTP 503)").waitFor();
   assert.deepEqual(since(), ["Cota"]);
@@ -312,25 +332,29 @@ try {
   await page.getByRole("dialog").waitFor({ state: "detached" });
   await ask("e com 503?");
   assert.deepEqual(since(), ["Cota", "Cota", "Gratis"], "503: uma repetição e segue");
-  assert.match(await page.getByLabel("Tentativas").last().innerText(), /^Gratuita opt-1 \(Cota\): HTTP 503: The model is overloaded \(2 tentativas\)$/);
+  assert.match(await (await openDetails(page)).getByLabel("Tentativas").innerText(), /^Gratuita opt-1 \(Cota\): HTTP 503: The model is overloaded \(2 tentativas\)$/);
   allDown = true;
   await page.getByLabel("Mensagem", { exact: true }).fill("todas fora");
   await page.getByLabel("Enviar").click();
-  await page.getByText("Sem resposta · 2 tentativas").waitFor();
+  const failed = page.locator('[data-testid="resposta"][data-status="error"]');
+  await failed.getByText("Nenhuma IA conseguiu responder agora").waitFor();
+  assert.doesNotMatch(await failed.innerText(), TELEMETRY);
   await page.getByLabel("Enviar").waitFor({ timeout: 3000 }); // o botão de parar sumiu
-  assert.equal(await page.getByText(/tentando opt-/).count(), 0);
+  assert.equal(await page.getByText(/^Tentando/).count(), 0);
+  assert.equal(await (await openDetails(page)).getByRole("listitem").count(), 2);
   assert.deepEqual(since(), ["Gratis", "Cota", "Cota"], "a fila é percorrida uma vez só");
   allDown = false;
   await ask("voltou?");
   assert.deepEqual(since(), ["Cota", "Cota", "Gratis"], "depois de esgotar, recomeça do topo");
   down = 0;
+  await openDetails(page);
   await tap(page.getByRole("button", { name: "Revalidar opção 1" }));
   await page.getByText("Opção 1 respondeu: voltou a Cota").waitFor();
   since();
   await ask("quem responde agora?");
   assert.deepEqual(since(), ["Cota"]);
   down = 429;
-  report("Rota fixada: quem respondeu continua; 503 repete uma vez e avança; fila esgotada encerra com o resumo; Revalidar opção 1 volta ao topo");
+  report("Rota fixada: quem respondeu continua; 503 repete uma vez e avança; fila esgotada encerra com um aviso curto; os erros ficam só em Detalhes, sem passar para outra mensagem; Revalidar opção 1 volta ao topo");
 
   const mode = async (name) => {
     await page.getByRole("button", { name: /^Modo do chat/ }).click();
@@ -339,7 +363,7 @@ try {
   };
   await mode("Code");
   await ask("crie uma tela");
-  assert.match(await page.getByTestId("respondido").last().innerText(), /^Code · Usando: Gratuita \/ Gratis/);
+  assert.match(await route(), /^Code · Usando: Gratuita \/ Gratis/);
   const card = page.getByLabel("Preview da interface");
   const frame = card.frameLocator("iframe");
   await page.waitForTimeout(800); // rolagem até a resposta
@@ -370,12 +394,15 @@ try {
 
   await mode("Chatbot");
   await ask("Gere uma imagem de um gato");
-  assert.match(await page.getByTestId("respondido").last().innerText(), /^Imagem · Usando: Pintora \/ Quadro/);
+  assert.match(await route(), /^Imagem · Usando: Pintora \/ Quadro/);
   await page.getByAltText("Imagem gerada pela IA").waitFor();
   await seen("Imagem salva na galeria", () => page.getByText("Salvar imagem").click());
   const saved = (await device.shell("content query --uri content://media/external/images/media --projection relative_path:_display_name:_size:is_pending")).toString();
   assert.match(saved, /relative_path=Pictures\/Neura AI\/, _display_name=neura-ai-[\d-]+\.png, _size=70, is_pending=0/);
   report("Imagem gerada aparece no chat e foi salva em Imagens/Neura AI");
+  await seen("Copiado!", () => tap(answered(page).last().getByRole("button", { name: "Copiar", exact: true })));
+  assert.equal((await device.shell("run-as inc.smartai.assistente sh -c 'head -c 4 cache/copiadas/*.png | xxd -p'")).toString().trim(), "89504e47");
+  report("Copiar põe a imagem gerada na área de transferência do Android");
   await shot("12-imagem");
 
   await mode("Áudio");

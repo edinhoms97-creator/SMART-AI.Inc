@@ -162,7 +162,7 @@ function Frame({ id, page, device, boxHeight, onReady }: { id: string; page: Ret
   return (
     <div className="flex h-full flex-col">
       {problem && (
-        <p role="alert" className="mb-[6px] shrink-0 text-[10.5px] leading-[14px] text-[#d99a86] [overflow-wrap:anywhere]">
+        <p role="alert" className="mb-[6px] shrink-0 type-micro text-[#d99a86] [overflow-wrap:anywhere]">
           {problem}
         </p>
       )}
@@ -187,7 +187,7 @@ function Frame({ id, page, device, boxHeight, onReady }: { id: string; page: Ret
         )}
       </div>
       {blocked.length > 0 && !page.external && (
-        <div className="mt-[6px] flex shrink-0 items-center gap-2 text-[10.5px] leading-[14px] text-[#e8c786]">
+        <div className="mt-[6px] flex shrink-0 items-center gap-2 type-micro text-[#e8c786]">
           <span className="min-w-0 flex-1">{blocked.length === 1 ? "1 recurso da internet bloqueado" : `${blocked.length} recursos da internet bloqueados`}</span>
           <Chip onClick={page.allowExternal}>Permitir</Chip>
         </div>

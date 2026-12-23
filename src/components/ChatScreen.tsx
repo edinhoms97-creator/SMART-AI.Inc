@@ -6,12 +6,13 @@ import type { Attachment, Msg } from "../state/chatStore";
 import { useChat } from "../state/useChat";
 import type { ScreenNav } from "../state/useScreenNav";
 import { cn } from "../utils/cn";
-import { COPY_LABEL, useCopy } from "../utils/clipboard";
+import { COPY_LABEL, copyText, useCopy } from "../utils/clipboard";
 import { deleteImage, readImage, saveImage } from "../utils/imageStore";
 import { matches } from "../utils/search";
 import { startDictation } from "../utils/speech";
 import { webProject } from "../web/project";
-import { AnswerCard, routeName } from "./AnswerCard";
+import { AnswerCard } from "./AnswerCard";
+import { routeName } from "./AnswerDetails";
 import { HistoryDrawer } from "./HistoryDrawer";
 import { CheckIcon, ChevronDownIcon, ClipIcon, CloseIcon, CopyIcon, GearIcon, ImageIcon, MenuIcon, MicIcon, SearchIcon, SendIcon, StopIcon } from "./icons";
 import { StatusBar } from "./Phone";
@@ -56,7 +57,7 @@ function AttachmentNote({ a }: { a: Attachment }) {
     };
   }, [image?.key]);
   return (
-    <span className="mt-1 block text-[11px] leading-[15px] text-[#86868b]">
+    <span className="mt-1 block type-micro text-[#86868b]">
       {url && <img src={url} alt={a.name} className="mb-[5px] mt-[6px] max-h-[180px] rounded-[8px]" />}
       Anexo: {a.name}
       {a.note && ` · ${a.note}`}
@@ -68,11 +69,11 @@ function UserBubble({ m }: { m: Msg }) {
   const { state, copy } = useCopy();
   return (
     <div className="flex flex-col items-end">
-      <div className="w-fit max-w-[243px] whitespace-pre-wrap rounded-[16px] bg-[#252527] px-[13px] py-[12px] text-[14px] leading-[20px] text-[#ececee] [overflow-wrap:anywhere]">
+      <div className="w-fit max-w-[243px] whitespace-pre-wrap rounded-[16px] bg-[#252527] px-[12px] py-[8px] type-body text-[#ececee] [overflow-wrap:anywhere]">
         {m.text}
         {m.attachment && <AttachmentNote a={m.attachment} />}
       </div>
-      <button type="button" aria-label="Copiar mensagem" onClick={() => void copy(m.text)} className="flex h-[26px] items-center gap-[5px] px-[6px] text-[11px] text-[#86868b] transition hover:text-white active:scale-95">
+      <button type="button" aria-label="Copiar mensagem" onClick={() => void copy(() => copyText(m.text))} className="flex h-[26px] items-center gap-[5px] px-[6px] type-micro text-[#86868b] transition hover:text-white active:scale-95">
         {state === "ok" ? <CheckIcon size={11} /> : <CopyIcon size={11} />}
         <span role="status">{COPY_LABEL[state]}</span>
       </button>

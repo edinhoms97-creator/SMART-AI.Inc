@@ -288,13 +288,13 @@ describe("slots", () => {
     expect(a.calls[0].body).toContain('name="file"; filename="audio.wav"');
 
     const both = await ask(ps, { slot: "audio", messages: [{ role: "user", content: "o que ele disse?", media }] });
-    expect(both).toMatchObject({ text: "resposta", ai: { model: "chat" }, note: expect.stringContaining("tts-1") });
+    expect(both).toMatchObject({ text: "resposta", ai: { model: "chat" }, detail: expect.stringContaining("tts-1") });
     expect(both.audio!.size).toBe(12);
     expect(a.calls.find((c) => c.model === "chat")!.body.messages.at(-1).content).toContain("bom dia");
 
     voice = error(429, "cota de voz");
     const mute = await ask(ps, { slot: "audio" });
-    expect(mute).toMatchObject({ text: "resposta", note: "A voz não foi gerada: HTTP 429: cota de voz" });
+    expect(mute).toMatchObject({ text: "resposta", note: "A voz não foi gerada.", detail: "Voz: HTTP 429: cota de voz" });
     expect(mute.audio).toBeUndefined();
   });
 

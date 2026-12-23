@@ -36,6 +36,8 @@
   /* Ajustes de safe-area, em px do mockup. Zerados na vitrine. */
   --shift: 0px;
   --lift: 0px;
+  /* 1px real da tela, dentro da interface ampliada */
+  --u: 1px;
 }
 
 /*
@@ -90,22 +92,78 @@ button:disabled {
   }
 }
 
-/* Respostas em Markdown, com as medidas do card de resposta do mockup */
+/*
+ * Escala das mensagens em px reais da tela: a interface é ampliada para caber no celular, e --u
+ * (do App) desfaz essa ampliação. Na vitrine, equivale a um celular de 390px.
+ */
+@utility type-body {
+  font-size: calc(14 * var(--u));
+  line-height: 1.5;
+  letter-spacing: -0.005em;
+}
+@utility type-micro {
+  font-size: calc(11.75 * var(--u));
+  line-height: 1.4;
+}
+.answer button {
+  font-size: calc(11.75 * var(--u));
+}
+/* Em telas de 360px ou mais, as quatro ações cabem em uma linha */
+.answer-actions {
+  gap: calc(4 * var(--u)) calc(3 * var(--u));
+}
+.answer-actions > button {
+  gap: calc(4 * var(--u));
+  padding-inline: calc(6 * var(--u));
+}
+.answer-actions svg {
+  width: calc(11 * var(--u));
+  height: calc(11 * var(--u));
+}
+.answer-actions > button[aria-expanded] {
+  margin-left: auto;
+  border-color: transparent;
+  background: none;
+  padding-inline: calc(1 * var(--u));
+}
+
+/* Respostas em Markdown */
 .md {
-  font-size: 13.5px;
-  line-height: 19px;
+  font-size: calc(14 * var(--u));
+  line-height: 1.5;
+  letter-spacing: -0.005em;
   color: #ececee;
   overflow-wrap: anywhere;
 }
-.md > * + * {
-  margin-top: 9px;
+.md > * + *,
+.md li > p + p,
+.md blockquote > * + * {
+  margin-top: calc(10.4 * var(--u)); /* 0.65rem */
 }
 .md h1,
 .md h2,
 .md h3,
-.md h4 {
+.md h4,
+.md h5,
+.md h6 {
   font-weight: 600;
+  line-height: 1.35;
   color: #f1f1f3;
+}
+.md h1 {
+  font-size: calc(16 * var(--u));
+}
+.md h2 {
+  font-size: calc(15 * var(--u));
+}
+.md > * + :is(h1, h2, h3, h4, h5, h6) {
+  margin-top: calc(14 * var(--u));
+}
+.md :is(h1, h2, h3, h4, h5, h6) + * {
+  margin-top: calc(6 * var(--u));
+}
+.md hr {
+  border-color: rgba(255, 255, 255, 0.1);
 }
 .md strong {
   font-weight: 600;
@@ -116,23 +174,22 @@ button:disabled {
 }
 .md ul,
 .md ol {
-  padding-left: 8px;
+  padding-left: calc(3 * var(--u));
   color: #e4e4e7;
 }
 .md li {
   position: relative;
-  padding-left: 19px;
+  padding-left: calc(18 * var(--u));
 }
 .md li + li,
 .md li > ul,
 .md li > ol {
-  margin-top: 6px;
+  margin-top: calc(5 * var(--u));
 }
 .md ul > li::before {
   content: "•";
   position: absolute;
   left: 0;
-  top: 1px;
   color: #bdbdc2;
 }
 .md ol {
@@ -140,6 +197,7 @@ button:disabled {
 }
 .md ol > li {
   counter-increment: item;
+  padding-left: calc(22 * var(--u));
 }
 .md ol > li::before {
   content: counter(item) ".";
@@ -150,35 +208,35 @@ button:disabled {
 }
 .md blockquote {
   border-left: 2px solid rgba(255, 255, 255, 0.17);
-  padding-left: 10px;
+  padding-left: calc(11 * var(--u));
   color: #bcbcc1;
 }
-.md code {
+.answer code {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11.5px;
+  font-size: calc(12.8 * var(--u)); /* 0.8rem */
+  letter-spacing: 0;
   color: #cfd5cc;
 }
-.md pre,
+.answer pre,
 .md table {
   display: block;
+  max-width: 100%;
   overflow-x: auto;
   overflow-wrap: normal;
   scrollbar-width: none;
 }
-.md pre {
+.answer pre {
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 8px;
   background: rgba(0, 0, 0, 0.4);
-  padding: 10px;
-}
-.md pre code {
-  font-size: 10px;
-  line-height: 15px;
+  padding: calc(10 * var(--u)) calc(11 * var(--u));
+  font-size: calc(12.8 * var(--u));
+  line-height: 1.45;
 }
 .md th,
 .md td {
   border: 1px solid rgba(255, 255, 255, 0.1);
-  padding: 4px 8px;
-  font-size: 11.5px;
+  padding: calc(4 * var(--u)) calc(8 * var(--u));
+  font-size: calc(12.8 * var(--u));
   text-align: left;
 }

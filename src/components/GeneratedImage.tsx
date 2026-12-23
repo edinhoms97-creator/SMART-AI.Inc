@@ -41,7 +41,7 @@ const MEDIA = { video: { name: "video", save: "Salvar vídeo", gone: "O vídeo n
 export function GeneratedMedia({ id, kind, onSaved }: { id: string; kind: "video" | "audio"; onSaved: (message: string) => void }) {
   const media = useBlob(id);
   const t = MEDIA[kind];
-  if (media === "ausente") return <p className="mt-2 text-[12px] text-[#d99a86]">{t.gone}</p>;
+  if (media === "ausente") return <p className="mt-2 type-body text-[#d99a86]">{t.gone}</p>;
   if (!media) return <div className={kind === "video" ? "mt-2 aspect-video w-full animate-pulse rounded-[10px] bg-white/[0.06]" : "mt-2 h-[40px] w-full animate-pulse rounded-full bg-white/[0.06]"} />;
   const ext = media.blob.type.split("/")[1]?.replace("mpeg", "mp3").replace("quicktime", "mov").replace(/^x-|;.*/g, "") || (kind === "video" ? "mp4" : "wav");
   return (
@@ -64,7 +64,7 @@ export function GeneratedImage({ id, alt, onSaved }: { id: string; alt: string; 
     (type ? convertImage(image.blob, type) : Promise.resolve(image.blob)).then(saveImage).then(onSaved, (e) => onSaved(e instanceof Error ? e.message : "Não foi possível salvar"));
   };
 
-  if (image === "ausente") return <p className="text-[12px] text-[#d99a86]">A imagem não está mais neste aparelho.</p>;
+  if (image === "ausente") return <p className="type-body text-[#d99a86]">A imagem não está mais neste aparelho.</p>;
   if (!image) return <div className="aspect-square w-full animate-pulse rounded-[10px] bg-white/[0.06]" />;
   return (
     <figure>

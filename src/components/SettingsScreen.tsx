@@ -9,7 +9,7 @@ import { cn } from "../utils/cn";
 import { matches } from "../utils/search";
 import { AiQueue } from "./AiQueue";
 import { AiSheet } from "./AiSheet";
-import { failureLabel, failureSource } from "./AnswerCard";
+import { failureLabel, failureSource } from "./AnswerDetails";
 import { CloseIcon, MenuIcon, PencilIcon, SearchIcon } from "./icons";
 import { StatusBar } from "./Phone";
 import { SlotSheet, slotSummary } from "./SlotSheet";

@@ -3,7 +3,7 @@ import type { AnswerFile, AnswerZip } from "../files/answer";
 import { buildFile, buildZip, unsupported } from "../files/build";
 import { baseName, extension } from "../files/info";
 import { cn } from "../utils/cn";
-import { COPY_LABEL, useCopy } from "../utils/clipboard";
+import { COPY_LABEL, copyText, useCopy } from "../utils/clipboard";
 import { saveFile } from "../utils/download";
 import { CheckIcon, CopyIcon, DownloadIcon } from "./icons";
 import { Chip, CopyChip } from "./ui";
@@ -17,12 +17,12 @@ export function CopyBalloon({ text }: { text: string }) {
         aria-label="Mensagem para copiar"
         role="group"
         // arrastar para selecionar um trecho não conta como toque
-        onClick={() => !window.getSelection()?.toString() && void copy(text)}
-        className={cn("w-fit max-w-full cursor-pointer whitespace-pre-wrap rounded-[16px] border bg-[#252527] px-[13px] py-[11px] text-[13.5px] leading-[19px] text-[#ececee] transition active:scale-[.99] [overflow-wrap:anywhere]", state === "ok" ? "border-[#3dbf6b]/50" : "border-white/[0.1]")}
+        onClick={() => !window.getSelection()?.toString() && void copy(() => copyText(text))}
+        className={cn("w-fit max-w-full cursor-pointer whitespace-pre-wrap rounded-[16px] border bg-[#252527] px-[12px] py-[9px] type-body text-[#ececee] transition active:scale-[.99] [overflow-wrap:anywhere]", state === "ok" ? "border-[#3dbf6b]/50" : "border-white/[0.1]")}
       >
         {text}
       </div>
-      <button type="button" onClick={() => void copy(text)} className="flex h-[26px] items-center gap-[5px] px-[6px] text-[11px] text-[#a9a9ae] transition hover:text-white active:scale-95">
+      <button type="button" onClick={() => void copy(() => copyText(text))} className="flex h-[26px] items-center gap-[5px] px-[6px] type-micro text-[#a9a9ae] transition hover:text-white active:scale-95">
         {state === "ok" ? <CheckIcon size={11} /> : <CopyIcon size={11} />}
         <span role="status">{state === "idle" ? "Toque para copiar" : COPY_LABEL[state]}</span>
       </button>
@@ -34,7 +34,7 @@ export function CodeBlock({ lang, code }: { lang: string; code: string }) {
   return (
     <div className="my-[9px]">
       <div className="mb-[5px] flex items-center justify-between">
-        <span className="font-mono text-[10px] text-[#86868b]">{lang}</span>
+        <span className="font-mono type-micro text-[#86868b]">{lang}</span>
         <CopyChip text={() => code} />
       </div>
       <pre>
@@ -65,15 +65,15 @@ function Row({ name, note, build, onNotice, waiting = false, blocked, children }
           {extension(name).slice(0, 4) || "arq"}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[12.5px] font-medium leading-[16px] text-[#f1f1f3]">{name}</span>
-          <span className="block truncate text-[10.5px] leading-[14px] text-[#86868b]">{note}</span>
+          <span className="type-body block truncate font-medium text-[#f1f1f3]">{name}</span>
+          <span className="type-micro block truncate text-[#86868b]">{note}</span>
         </span>
         <Chip label={`Baixar ${name}`} icon={<DownloadIcon size={11} />} disabled={busy || waiting || !!blocked} onClick={() => void download()}>
           {busy ? "Gerando…" : "Baixar"}
         </Chip>
       </div>
       {problem && (
-        <p role="alert" className="mt-[6px] text-[10.5px] leading-[14px] text-[#d99a86] [overflow-wrap:anywhere]">
+        <p role="alert" className="type-micro mt-[6px] text-[#d99a86] [overflow-wrap:anywhere]">
           {problem}
         </p>
       )}
@@ -114,12 +114,12 @@ export function FileRow({ name, content, incomplete = false, pending = false, co
       build={() => buildFile(name, content)}
       onNotice={onNotice}
       waiting={waiting}
-      blocked={waiting ? null : incomplete ? "Arquivo incompleto: a resposta foi cortada. Toque em Continuar ou aumente o max_tokens da IA." : problem}
+      blocked={waiting ? null : incomplete ? "Arquivo incompleto: a resposta foi cortada. Toque em Continuar ou aumente o limite em Tokens de saída." : problem}
     >
       {!incomplete && !problem && /^(svg|png|jpe?g|webp)$/.test(ext) && <Drawing name={name} content={content} />}
       {!compact && (
         <details className="mt-[7px]">
-          <summary className="cursor-pointer text-[10.5px] text-[#a9a9ae]">Ver conteúdo</summary>
+          <summary className="type-micro cursor-pointer text-[#a9a9ae]">Ver conteúdo</summary>
           <div className="mt-[6px] flex justify-end">
             <CopyChip text={() => content} />
           </div>

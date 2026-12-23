@@ -7,7 +7,7 @@ import type { AiSystem } from "../state/useAiSystem";
 import type { ScreenNav } from "../state/useScreenNav";
 import { cn } from "../utils/cn";
 import { StatusLine } from "./AiQueue";
-import { routeName } from "./AnswerCard";
+import { routeName } from "./AnswerDetails";
 import { ArrowDownIcon, ArrowUpIcon, CheckIcon, CloseIcon, PlusIcon } from "./icons";
 import { Chip, IconAction, Sheet, TierBadge } from "./ui";
 
