@@ -7,8 +7,10 @@ const isNative = Capacitor.isNativePlatform();
 /** Integrações de inicialização: PWA no navegador, botão voltar no Android. */
 export function setupPlatform() {
   if (isNative) {
-    void NativeApp.addListener("backButton", ({ canGoBack }) => {
-      if (canGoBack) window.history.back();
+    void NativeApp.addListener("backButton", () => {
+      // o canGoBack do WebView ignora entradas criadas sem gesto; vale o que useScreenNav gravou
+      const { screen, sheet } = window.history.state ?? {};
+      if (screen === "settings" || sheet) window.history.back();
       else void NativeApp.exitApp();
     });
     // os insets chegam depois do primeiro desenho

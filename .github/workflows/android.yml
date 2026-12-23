@@ -100,6 +100,23 @@ jobs:
         if: always()
         with: { name: e2e-screenshots, path: e2e-out, if-no-files-found: ignore }
 
+  shots: # TEMPORARIO
+    needs: e2e
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: e2e-screenshots, path: s }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          out=""
+          for f in s/*.png; do
+            sha=$(base64 -w0 "$f" | jq -Rs '{content:.,encoding:"base64"}' | gh api "repos/$GITHUB_REPOSITORY/git/blobs" --input - --jq .sha)
+            out="$out $(basename $f)=$sha"
+          done
+          echo "::notice title=shots::$out"
+
   release:
     needs: [build, e2e]
     runs-on: ubuntu-latest

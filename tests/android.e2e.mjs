@@ -60,8 +60,15 @@ try {
   await page.waitForTimeout(800);
   await shot("4-painel");
   await device.shell("input keyevent 4");
-  await page.waitForTimeout(800);
-  assert(await page.getByLabel("Abrir Painel de Controle").isVisible(), "voltar deveria retornar ao chat");
+  await page
+    .getByLabel("Abrir Painel de Controle")
+    .waitFor({ timeout: 8000 })
+    .catch(async () => {
+      const state = await page.evaluate(() => JSON.stringify({ h: history.state, n: history.length, foco: document.activeElement?.tagName, alturaVisivel: visualViewport.height }));
+      const win = (await device.shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'")).toString();
+      const ime = (await device.shell("dumpsys input_method | grep -E 'mInputShown|mImeWindowVis'")).toString();
+      assert.fail(`voltar deveria retornar ao chat: ${state}\n${win}\n${ime}`);
+    });
   report("Botão voltar retorna do Painel ao Chat");
 
   // derruba o nó local e deixa a API compatível assumir
