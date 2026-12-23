@@ -1,5 +1,5 @@
 import { createCollector, getJson, streamLines } from "./http";
-import { ProviderError, type ChatRequest, type ChatResult } from "./types";
+import { mediaRefused, ProviderError, type ChatMessage, type ChatRequest, type ChatResult } from "./types";
 
 export const OLLAMA_DEFAULT_URL = "http://127.0.0.1:11434";
 
@@ -39,15 +39,22 @@ interface ChatChunk {
   eval_duration?: number;
 }
 
+function toOllama({ role, content, media }: ChatMessage) {
+  const refused = media?.find((m) => !/^image\/(jpeg|png|webp)$/.test(m.type));
+  if (refused) throw mediaRefused(refused);
+  return { role, content, ...(media?.length ? { images: media.map((m) => m.data) } : {}) };
+}
+
 export async function chatOllama(baseUrl: string, req: ChatRequest): Promise<ChatResult> {
   // Nó desligado é detectado em segundos, sem gastar o tempo limite inteiro da geração.
   await getJson({ url: `${baseUrl}/api/version`, signal: req.signal, timeoutMs: Math.min(4000, req.timeoutMs) });
 
+  const messages = req.messages.map(toOllama);
   const out = createCollector(req.onText);
   let last: ChatChunk = {};
   const lines = streamLines({
     url: `${baseUrl}/api/chat`,
-    body: { model: req.model, stream: true, options: { num_predict: req.maxTokens }, messages: [...(req.system ? [{ role: "system", content: req.system }] : []), ...req.messages] },
+    body: { model: req.model, stream: true, options: { num_predict: req.maxTokens }, messages: [...(req.system ? [{ role: "system", content: req.system }] : []), ...messages] },
     signal: req.signal,
     timeoutMs: req.timeoutMs,
   });

@@ -1,10 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { readFile } from "../attach/read";
 import type { AiSystem } from "../state/useAiSystem";
 import type { Attachment, Msg } from "../state/chatStore";
 import { useChat } from "../state/useChat";
 import type { ScreenNav } from "../state/useScreenNav";
 import { cn } from "../utils/cn";
 import { COPY_LABEL, useCopy } from "../utils/clipboard";
+import { deleteImage, readImage, saveImage } from "../utils/imageStore";
 import { matches } from "../utils/search";
 import { startDictation } from "../utils/speech";
 import { webProject } from "../web/project";
@@ -21,8 +23,6 @@ const EXAMPLES = [
   { label: "Comentar módulo Python", prompt: "Mostre como comentar um módulo Python com docstrings, com um exemplo" },
 ];
 
-const ATTACHMENT_MAX = 60_000; // caracteres
-
 export const HEADER_STYLE = {
   background:
     "radial-gradient(120% 90% at 85% 0%, rgba(214,232,222,.75) 0%, rgba(214,232,222,0) 55%), radial-gradient(90% 80% at 0% 100%, rgba(235,230,245,.7) 0%, rgba(235,230,245,0) 60%), linear-gradient(160deg,#fdfdfd 0%,#f3f4f2 55%,#eaeeea 100%)",
@@ -35,13 +35,38 @@ const HEADER_BUTTON = "absolute flex h-[30px] items-center justify-center rounde
 
 const INPUT_MAX_H = 112;
 
+function AttachmentNote({ a }: { a: Attachment }) {
+  const image = a.media?.find((x) => x.type.startsWith("image/") && x.type !== "image/heic");
+  const [url, setUrl] = useState("");
+  useEffect(() => {
+    if (!image) return;
+    let alive = true;
+    let made = "";
+    readImage(image.key).then(
+      (blob) => blob && alive && setUrl((made = URL.createObjectURL(blob))),
+      () => undefined
+    );
+    return () => {
+      alive = false;
+      if (made) URL.revokeObjectURL(made);
+    };
+  }, [image?.key]);
+  return (
+    <span className="mt-1 block text-[11px] leading-[15px] text-[#86868b]">
+      {url && <img src={url} alt={a.name} className="mb-[5px] mt-[6px] max-h-[180px] rounded-[8px]" />}
+      Anexo: {a.name}
+      {a.note && ` · ${a.note}`}
+    </span>
+  );
+}
+
 function UserBubble({ m }: { m: Msg }) {
   const { state, copy } = useCopy();
   return (
     <div className="flex flex-col items-end">
       <div className="w-fit max-w-[243px] whitespace-pre-wrap rounded-[16px] bg-[#252527] px-[13px] py-[12px] text-[14px] leading-[20px] text-[#ececee] [overflow-wrap:anywhere]">
         {m.text}
-        {m.attachment && <span className="mt-1 block text-[11px] leading-[15px] text-[#86868b]">Anexo: {m.attachment.name}</span>}
+        {m.attachment && <AttachmentNote a={m.attachment} />}
       </div>
       <button type="button" aria-label="Copiar mensagem" onClick={() => void copy(m.text)} className="flex h-[26px] items-center gap-[5px] px-[6px] text-[11px] text-[#86868b] transition hover:text-white active:scale-95">
         {state === "ok" ? <CheckIcon size={11} /> : <CopyIcon size={11} />}
@@ -56,6 +81,9 @@ export function ChatScreen({ system, nav, onOpenSettings }: { system: AiSystem; 
   const { send, regenerate, stop } = store;
   const [input, setInput] = useState("");
   const [attachment, setAttachment] = useState<Attachment | null>(null);
+  /** Nome do arquivo sendo lido. */
+  const [reading, setReading] = useState<string | null>(null);
+  const [attachError, setAttachError] = useState("");
   const [query, setQuery] = useState<string | null>(null);
   /** Próxima mensagem vira um pedido de imagem, mesmo sem dizer “gere uma imagem”. */
   const [draw, setDraw] = useState(false);
@@ -98,6 +126,7 @@ export function ChatScreen({ system, nav, onOpenSettings }: { system: AiSystem; 
 
   const submit = (text: string) => {
     if (busy) return stop();
+    if (reading) return show("Aguarde a leitura do anexo");
     stopDictation.current?.();
     if (!send(text, attachment ?? undefined, draw && system.canDraw)) return;
     setDraw(false);
@@ -114,13 +143,25 @@ export function ChatScreen({ system, nav, onOpenSettings }: { system: AiSystem; 
     exampleTimer.current = window.setTimeout(() => submit(prompt), 450);
   };
 
+  const detach = () => {
+    attachment?.media?.forEach((m) => void deleteImage(m.key));
+    setAttachment(null);
+  };
+
   const attach = async (file: File | undefined) => {
-    if (!file) return;
-    if (file.size > ATTACHMENT_MAX * 4) return show("Arquivo grande demais (máx. 60 mil caracteres)");
-    const content = await file.text().catch(() => null);
-    if (content === null || content.includes("\u0000")) return show("Só arquivos de texto são aceitos");
-    if (content.length > ATTACHMENT_MAX) return show("Arquivo grande demais (máx. 60 mil caracteres)");
-    setAttachment({ name: file.name, content });
+    if (!file || reading) return;
+    setAttachError("");
+    setReading(file.name);
+    try {
+      const { media, ...info } = await readFile(file);
+      const refs = media.map((blob, i) => ({ key: `anexo-${Date.now().toString(36)}-${i}`, type: blob.type }));
+      await Promise.all(refs.map((r, i) => saveImage(r.key, media[i])));
+      detach();
+      setAttachment({ name: file.name, ...info, ...(refs.length ? { media: refs } : {}) });
+    } catch (e) {
+      setAttachError(`${file.name}: ${e instanceof Error ? e.message : "não foi possível ler"}`);
+    }
+    setReading(null);
   };
 
   const dictate = () => {
@@ -270,12 +311,23 @@ export function ChatScreen({ system, nav, onOpenSettings }: { system: AiSystem; 
         className="absolute inset-x-4 bottom-[calc(21px+var(--lift))] z-20 flex min-h-[41px] items-center rounded-[20.5px] border border-white/[0.12] py-[5px] pl-[13px] pr-[6px] backdrop-blur-xl"
         style={{ background: "linear-gradient(180deg,rgba(255,255,255,.11),rgba(255,255,255,.06))", boxShadow: "0 8px 24px -8px rgba(0,0,0,.8), inset 0 1px 0 rgba(255,255,255,.08)" }}
       >
-        {attachment && (
-          <div className="absolute bottom-full left-0 mb-[6px] flex max-w-[80%] items-center gap-2 rounded-full border border-white/[0.12] bg-[#2a2a2c] py-1 pl-3 pr-1.5 text-[11px] text-[#d6d6d9]">
-            <span className="truncate">{attachment.name}</span>
-            <button type="button" aria-label="Remover anexo" onClick={() => setAttachment(null)} className="flex h-[18px] w-[18px] shrink-0 items-center justify-center text-[#a5a5aa]">
-              <CloseIcon size={12} />
-            </button>
+        {(attachment || reading || attachError) && (
+          <div className={cn("absolute bottom-full left-0 mb-[6px] flex max-w-full items-center gap-2 rounded-[14px] border bg-[#2a2a2c] py-[5px] pl-3 pr-1.5 text-[11px] leading-[15px]", attachError && !reading ? "border-[#c9806a]/40 text-[#d99a86]" : "border-white/[0.12] text-[#d6d6d9]")}>
+            {reading ? (
+              <span role="status" className="truncate pr-1.5">Lendo {reading}…</span>
+            ) : attachError ? (
+              <span role="alert" className="[overflow-wrap:anywhere]">{attachError}</span>
+            ) : (
+              <span className="min-w-0">
+                <span className="block truncate">{attachment!.name}</span>
+                {attachment!.kind && <span className="block text-[10px] leading-[13px] text-[#86868b]">{[attachment!.kind, attachment!.note].filter(Boolean).join(" · ")}</span>}
+              </span>
+            )}
+            {!reading && (
+              <button type="button" aria-label={attachError ? "Fechar aviso" : "Remover anexo"} onClick={() => (attachError ? setAttachError("") : detach())} className="flex h-[18px] w-[18px] shrink-0 items-center justify-center text-[#a5a5aa]">
+                <CloseIcon size={12} />
+              </button>
+            )}
           </div>
         )}
         <textarea
@@ -308,7 +360,7 @@ export function ChatScreen({ system, nav, onOpenSettings }: { system: AiSystem; 
           ref={fileRef}
           type="file"
           hidden
-          aria-label="Arquivo de texto"
+          aria-label="Arquivo"
           onChange={(e) => {
             void attach(e.target.files?.[0]);
             e.target.value = "";

@@ -1,3 +1,4 @@
+import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import tailwindcss from "@tailwindcss/vite";
@@ -28,9 +29,29 @@ function previewFrame(): Plugin {
   };
 }
 
+/** Leitor de PDF em arquivos à parte (com extensão .js, que todo servidor entrega como script), carregado só ao anexar um PDF. */
+function pdfReader(): Plugin {
+  const from = (name: string) => path.resolve(__dirname, `node_modules/pdfjs-dist/legacy/build/${name}.min.mjs`);
+  const files: Record<string, string> = { "pdfjs/pdf.js": from("pdf"), "pdfjs/worker.js": from("pdf.worker") };
+  return {
+    name: "pdf-reader",
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const file = files[(req.url ?? "").split("?")[0].slice(1)];
+        if (!file) return next();
+        res.setHeader("Content-Type", "text/javascript");
+        fs.createReadStream(file).pipe(res);
+      });
+    },
+    generateBundle() {
+      for (const [fileName, file] of Object.entries(files)) this.emitFile({ type: "asset", fileName, source: fs.readFileSync(file) });
+    },
+  };
+}
+
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), tailwindcss(), previewFrame(), viteSingleFile()],
+  plugins: [react(), tailwindcss(), previewFrame(), pdfReader(), viteSingleFile()],
   server: { host: true, allowedHosts: [".e2b.app"] },
   preview: { host: true, allowedHosts: [".e2b.app"] },
   resolve: {

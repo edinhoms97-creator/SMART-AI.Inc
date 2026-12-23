@@ -24,9 +24,16 @@ export interface AiConfig {
   image: boolean;
 }
 
+/** Imagem, áudio ou vídeo anexado, em base64. */
+export interface Media {
+  type: string;
+  data: string;
+}
+
 export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
+  media?: Media[];
 }
 
 export interface ChatRequest {
@@ -89,6 +96,10 @@ export class ProviderError extends Error {
     this.simulated = d.simulated ?? false;
   }
 }
+
+const MEDIA_NAME: Record<string, string> = { image: "esta imagem", audio: "áudio", video: "vídeo" };
+/** A fila segue para a próxima IA, com este motivo no log. */
+export const mediaRefused = (m: Media) => new ProviderError("config", `Esta IA não recebe ${MEDIA_NAME[m.type.split("/")[0]] ?? "este anexo"} (${m.type})`);
 
 /** Uma tentativa que falhou. */
 export interface FailureEvent {

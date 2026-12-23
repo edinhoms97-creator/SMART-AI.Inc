@@ -49,7 +49,7 @@ export async function chatGemini(apiKey: string, req: ChatRequest, base = GEMINI
     headers: { "x-goog-api-key": apiKey },
     body: {
       ...(req.system ? { systemInstruction: { parts: [{ text: req.system }] } } : {}),
-      contents: req.messages.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })),
+      contents: req.messages.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [...(m.media ?? []).map((x) => ({ inlineData: { mimeType: x.type, data: x.data } })), { text: m.content }] })),
       generationConfig: {
         maxOutputTokens: req.maxTokens,
         ...(thinksByDefault(req.model) ? { thinkingConfig: { thinkingLevel: "low" } } : {}),

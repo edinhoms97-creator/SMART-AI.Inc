@@ -76,6 +76,23 @@ Toda resposta de texto leva, junto da skill, instruções de entrega (`DELIVERY_
 
 No campo de mensagem, Enter quebra a linha; só o botão envia.
 
+### Anexos
+
+O clipe aceita qualquer arquivo. A leitura acontece no aparelho, e a IA recebe:
+
+| Arquivo | O que é enviado |
+| --- | --- |
+| Texto e código, RTF | o texto (UTF-8, UTF-16 ou Windows-1252) |
+| PDF | o texto; sem texto (digitalizado), as 8 primeiras páginas como imagem |
+| Word, PowerPoint, OpenDocument, EPUB | o texto, sem as imagens de dentro do arquivo |
+| Excel | cada aba em CSV |
+| ZIP | a lista de arquivos e o conteúdo dos que são texto |
+| Imagem | a imagem, reduzida a 1568 px (HEIC só no Gemini, se o aparelho não a abrir) |
+| Áudio e vídeo, até 14 MB | o arquivo; vídeo só no Gemini, áudio também em APIs compatíveis com OpenAI |
+| Outros (.doc antigo, .rar, .exe...) | os trechos de texto legíveis, com o aviso de que o formato não tem leitor |
+
+De cada anexo vão até 60 mil caracteres; documentos têm limite de 60 MB. Uma IA que não aceita o tipo enviado é pulada, com o motivo no log. Imagem, áudio e vídeo ficam no aparelho e são reenviados nas perguntas seguintes, até outro arquivo ser anexado.
+
 ### Conversas
 
 O menu à esquerda abre as conversas recentes, os projetos e as respostas salvas, guardados no aparelho.
@@ -94,6 +111,7 @@ A skill ativa vira o system prompt da chamada. Com **Dupla passagem**, o modelo 
 ## Estrutura
 
 - `src/ai/`: clientes dos provedores, tipos e padrões das IAs (`catalog.ts`), fila (`engine.ts`), skills e simulação de falhas
+- `src/attach/`: leitura dos arquivos anexados
 - `src/files/`: leitura dos blocos de entrega e montagem de PDF, DOCX, XLSX, imagens e ZIP
 - `src/web/`: extração do código das respostas, montagem do iframe (`frame/` roda dentro dele) e mapeamento
 - `src/state/`: configurações, estado dos provedores, conversas, navegação e responsividade

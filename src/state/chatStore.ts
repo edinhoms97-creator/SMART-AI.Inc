@@ -2,14 +2,26 @@ import { insideFence } from "../web/project";
 import { AnswerError, type Phase } from "../ai/engine";
 import { wantsImage } from "../ai/images";
 import type { ChatMessage, FailureEvent } from "../ai/types";
-import { deleteImage, saveImage } from "../utils/imageStore";
+import { toBase64 } from "../utils/base64";
+import { deleteImage, readImage, saveImage } from "../utils/imageStore";
 import { readJson, removeKey, writeJson } from "../utils/storage";
 import { activeSkill } from "./settings";
 import { errorText, type AiSystem } from "./useAiSystem";
 
+/** Imagem, áudio ou vídeo do anexo, guardado em imageStore. */
+export interface MediaRef {
+  key: string;
+  type: string;
+}
+
 export interface Attachment {
   name: string;
+  /** Texto extraído do arquivo. */
   content: string;
+  kind?: string;
+  /** O que não foi lido. */
+  note?: string;
+  media?: MediaRef[];
 }
 
 export interface Msg {
@@ -96,18 +108,43 @@ export function joinContinuation(text: string, more: string) {
   return text + next;
 }
 
-const dropImages = (msgs: Msg[]) => msgs.forEach((m) => m.images?.forEach((id) => void deleteImage(id)));
+const dropImages = (msgs: Msg[]) => msgs.forEach((m) => [...(m.images ?? []), ...(m.attachment?.media ?? []).map((x) => x.key)].forEach((id) => void deleteImage(id)));
 
-const toContent = (m: Msg) => (m.images ? `[Imagem gerada] ${m.text}`.trim() : m.attachment ? `${m.text}\n\nArquivo "${m.attachment.name}":\n\`\`\`\n${m.attachment.content}\n\`\`\`` : m.text);
+function attachmentText({ name, content, kind, note }: Attachment) {
+  const head = `Arquivo anexado "${name}"${kind ? ` (${[kind, note].filter(Boolean).join("; ")})` : ""}`;
+  return content ? `${head}:\n\`\`\`\n${content}\n\`\`\`` : `${head}.`;
+}
+
+const toContent = (m: Msg) => (m.images ? `[Imagem gerada] ${m.text}`.trim() : m.attachment ? `${m.text}\n\n${attachmentText(m.attachment)}` : m.text);
+
+/** Mensagem com os anexos ainda por ler do armazenamento. */
+type ContextMessage = ChatMessage & { refs?: MediaRef[] };
+
+const loadMedia = async (list: ContextMessage[]): Promise<ChatMessage[]> =>
+  Promise.all(
+    list.map(async ({ refs, ...m }) => {
+      if (!refs) return m;
+      const media = await Promise.all(
+        refs.map(async ({ key, type }) => {
+          const blob = await readImage(key).catch(() => undefined);
+          if (!blob) throw new Error("O anexo não está mais neste aparelho. Anexe o arquivo de novo");
+          return { type, data: await toBase64(blob) };
+        })
+      );
+      return { ...m, media };
+    })
+  );
 
 /** Histórico enviado ao modelo: só trocas concluídas, mais o pedido atual. */
-export function buildContext(msgs: Msg[], answerId: string): ChatMessage[] {
+export function buildContext(msgs: Msg[], answerId: string): ContextMessage[] {
   const end = msgs.findIndex((m) => m.id === answerId);
   const before = msgs.slice(0, end);
+  // só o anexo mais recente vai de novo: repetir todos encareceria cada mensagem
+  const latest = before.filter((m) => m.attachment).at(-1);
   return before
     .filter((m, i) => m.status === "done" || (m.role === "user" && (i === before.length - 1 || before[i + 1].status === "done")))
     .slice(-CONTEXT_MAX)
-    .map((m) => ({ role: m.role === "ai" ? "assistant" : "user", content: toContent(m) }));
+    .map((m) => ({ role: m.role === "ai" ? "assistant" : "user", content: toContent(m), ...(m === latest && m.attachment?.media?.length ? { refs: m.attachment.media } : {}) }));
 }
 
 const readMessages = (key: string): Msg[] =>
@@ -195,7 +232,8 @@ export class ChatStore {
     let partial = "";
     let result: Partial<Msg>;
     try {
-      const r = await ask(context, ctl.signal, (p) => {
+      const messages = context.some((m) => m.refs) ? await loadMedia(context) : context;
+      const r = await ask(messages, ctl.signal, (p) => {
         partial = p.phase === "planejar" ? "" : p.text;
         this.patch(id, answerId, { phase: p.phase, ai: p.ai.name, text: whole(partial), retryInMs: p.retryInMs, ...(p.after ? { after: p.after } : {}) }, false);
       }, { image, continuing: !!base });

@@ -37,6 +37,19 @@ self.addEventListener("fetch", (e) => {
     return;
   }
 
+  // Leitor de PDF: depois do primeiro uso, funciona offline.
+  if (new URL(request.url).pathname.startsWith("/pdfjs/")) {
+    e.respondWith(
+      fetch(request)
+        .then((res) => {
+          if (res.ok) e.waitUntil(store(request, res));
+          return res;
+        })
+        .catch(() => caches.match(request))
+    );
+    return;
+  }
+
   // Imagens (ícones e avatar): cache primeiro.
   if (request.destination === "image") {
     e.respondWith(

@@ -1,5 +1,5 @@
 import { createCollector, getJson, LIST_TIMEOUT_MS, streamSse, toHttpError } from "./http";
-import type { ChatRequest, ChatResult } from "./types";
+import { mediaRefused, type ChatMessage, type ChatRequest, type ChatResult, type Media } from "./types";
 
 export const OPENROUTER_URL = "https://openrouter.ai/api/v1";
 /** Roteador do OpenRouter que escolhe um modelo gratuito disponível. */
@@ -57,6 +57,16 @@ export async function checkOpenAiKey(baseUrl: string, apiKey: string) {
   if (isOpenRouter(baseUrl)) await getJson({ url: `${baseUrl}/key`, headers: auth(apiKey), timeoutMs: LIST_TIMEOUT_MS });
 }
 
+function mediaPart(m: Media, openRouter: boolean) {
+  if (/^image\/(jpeg|png|webp|gif)$/.test(m.type)) return { type: "image_url", image_url: { url: `data:${m.type};base64,${m.data}` } };
+  const format = m.type.match(/^audio\/(mp3|wav|ogg|aac|flac|aiff|mp4)$/)?.[1];
+  // a API da OpenAI só aceita mp3 e wav; o OpenRouter repassa os demais a quem os aceita
+  if (format && (openRouter || format === "mp3" || format === "wav")) return { type: "input_audio", input_audio: { data: m.data, format: format === "mp4" ? "m4a" : format } };
+  throw mediaRefused(m);
+}
+
+const toOpenAi = ({ role, content, media }: ChatMessage, openRouter: boolean) => ({ role, content: media?.length ? [{ type: "text", text: content }, ...media.map((m) => mediaPart(m, openRouter))] : content });
+
 interface StreamChunk {
   choices?: { delta?: { content?: string | null }; finish_reason?: string | null }[];
   usage?: { completion_tokens?: number } | null;
@@ -77,7 +87,7 @@ export async function chatOpenAi(baseUrl: string, apiKey: string, req: ChatReque
       ...(isOpenAi(baseUrl) ? { max_completion_tokens: req.maxTokens } : { max_tokens: req.maxTokens }),
       // nem todo servidor compatível aceita este campo
       ...(isOpenRouter(baseUrl) || isOpenAi(baseUrl) ? { stream_options: { include_usage: true } } : {}),
-      messages: [...(req.system ? [{ role: "system", content: req.system }] : []), ...req.messages],
+      messages: [...(req.system ? [{ role: "system", content: req.system }] : []), ...req.messages.map((m) => toOpenAi(m, isOpenRouter(baseUrl)))],
     },
     signal: req.signal,
     timeoutMs: req.timeoutMs,

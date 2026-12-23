@@ -33,6 +33,7 @@ const DELIVERY = [
   block("jsx arquivo=notas.jsx zip=kit.zip", "export const nota = 1;"),
 ].join("\n\n");
 const calls = [];
+let received; // conteúdo da última mensagem
 const PORT = 4600;
 const fake = http.createServer((req, res) => {
   let raw = "";
@@ -43,7 +44,8 @@ const fake = http.createServer((req, res) => {
     calls.push(model);
     res.writeHead(200, cors);
     if (req.url.endsWith("/images/generations")) return res.end(JSON.stringify({ data: [{ b64_json: PNG }] }));
-    const last = messages.at(-1).content;
+    received = messages.at(-1).content;
+    const last = Array.isArray(received) ? received[0].text : received;
     const content = /entregas/.test(last) ? DELIVERY : /tela/.test(last) ? `Pronto:\n\n\`\`\`jsx\n${APP}\n\`\`\`` : "Certo.";
     res.end(`data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: "stop" }] })}\n\n`);
   });
@@ -78,7 +80,12 @@ try {
   report(`App abriu em ${env.url}, WebView ${env.ua}, ${env.w}x${env.h}`);
   await page.waitForTimeout(1500);
   await shot("1-onboarding");
-  const ui = (await device.shell("uiautomator dump /sdcard/ui.xml >/dev/null; cat /sdcard/ui.xml")).toString();
+  let ui = "";
+  // logo após abrir, o uiautomator pode responder "null root node" enquanto a janela se estabiliza
+  for (let i = 0; i < 10 && !ui.includes(PKG); i++) {
+    if (i) await page.waitForTimeout(3000);
+    ui = (await device.shell("uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; cat /sdcard/ui.xml")).toString();
+  }
   assert(ui.includes(PKG), `tela do app não encontrada: ${ui.slice(0, 300)}`);
   assert(!ui.includes("id/action_bar\""), "a barra de título nativa cobre o app");
 
@@ -224,6 +231,23 @@ try {
   report("Balão copia com um toque; PDF, XLSX, PNG, JSX e ZIP salvos em Downloads/Neura AI com o formato certo");
   await shot("8-arquivos");
 
+  for (const [name, expected] of [
+    ["contrato.pdf", /PDF de 2 páginas[\s\S]*pagina 2: valor de R\$ 1\.234,00/],
+    ["relatorio.docx", /documento Word[\s\S]*Março \| 30/],
+    ["vendas.xlsx", /planilha Excel[\s\S]*"Café, moído",10\.5,2026-12-23/],
+    ["projeto.zip", /src\/main\.py[\s\S]*print\("olá"\)/],
+    ["escaneado.pdf", "image_url"],
+  ]) {
+    // conteúdo, e não caminho: o arquivo está no computador, e o app, no aparelho
+    await page.getByLabel("Arquivo", { exact: true }).setInputFiles({ name, mimeType: "application/octet-stream", buffer: fs.readFileSync(new URL(`fixtures/${name}`, import.meta.url)) });
+    await page.getByLabel("Remover anexo").or(page.getByRole("alert")).waitFor();
+    await ask(`resuma ${name}`);
+    if (typeof expected === "string") assert.equal(received[1]?.type, expected);
+    else assert.match(received, expected);
+  }
+  report("Anexos: PDF, PDF digitalizado (como imagem), Word, Excel e ZIP lidos no aparelho e enviados à IA");
+  await shot("9-anexos");
+
   await ask("crie uma tela");
   const card = page.getByLabel("Preview da interface");
   const frame = card.frameLocator("iframe");
@@ -241,12 +265,12 @@ try {
   });
   assert.deepEqual(isolation, { origin: "null", app: "SecurityError", ponte: "undefined" });
   await page.waitForTimeout(800);
-  await shot("9-preview");
+  await shot("10-preview");
   await card.getByRole("tab", { name: "Mapeamento" }).click();
   await card.getByText("JSON", { exact: true }).click();
   const map = JSON.parse(await card.locator("pre").innerText());
   assert.deepEqual(map.componentes.map((c) => [c.nome, c.quantidade ?? 1]), [["App", 1], ["Cartao", 2], ["Button", 1]]);
-  await shot("10-mapeamento");
+  await shot("11-mapeamento");
   await card.getByText("Copiar Pacote p/ Arena").click();
   await card.getByText("Copiado!").waitFor();
   report("Preview React isolado (sem acesso às chaves nem à ponte nativa), mapeamento e pacote p/ Arena funcionam no WebView");
@@ -258,7 +282,7 @@ try {
   const saved = (await device.shell("content query --uri content://media/external/images/media --projection relative_path:_display_name:_size:is_pending")).toString();
   assert.match(saved, /relative_path=Pictures\/Neura AI\/, _display_name=neura-ai-[\d-]+\.png, _size=70, is_pending=0/);
   report("Imagem gerada aparece no chat e foi salva em Imagens/Neura AI");
-  await shot("11-imagem");
+  await shot("12-imagem");
 } catch (e) {
   await shot("erro").catch(() => undefined);
   const log = execSync(`adb logcat -d -t 400 | grep -iE "capacitor|chromium|AndroidRuntime|${PKG}" | tail -25 || true`).toString();
