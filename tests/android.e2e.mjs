@@ -190,12 +190,22 @@ try {
     await page.getByText("Respondido por").nth(before).waitFor();
   };
 
+  /** Avisos somem em até 2 s: a espera começa antes da ação, senão um emulador lento os perde. */
+  const seen = (text, action) => Promise.all([page.getByText(text).first().waitFor(), action()]);
+  /** Toque de dedo; click() simula um mouse, e o teclado fechando entre apertar e soltar desloca o alvo. */
+  const cdp = await page.context().newCDPSession(page);
+  const tap = async (locator) => {
+    await locator.scrollIntoViewIfNeeded();
+    const { x, y, width, height } = await locator.boundingBox();
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x + width / 2, y: y + height / 2 }] });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  };
+
   const long = Array.from({ length: 2000 }, (_, i) => `linha ${i}: ação completa`).join("\n");
   await ask(long);
   assert.deepEqual(calls, ["Gratis"], "com Free Only, a IA paga não pode ser chamada");
   report("Free Only: a IA Paga, 1ª da fila e permitida, não recebeu nenhuma chamada");
-  await page.getByLabel("Copiar mensagem").last().click();
-  await page.getByText("Copiado!").waitFor();
+  await seen("Copiado!", () => page.getByLabel("Copiar mensagem").last().click());
   await page.getByPlaceholder("Pergunte").click();
   await device.shell("input keyevent 279"); // colar, pela área de transferência do Android
   await page.waitForTimeout(1500);
@@ -215,16 +225,20 @@ try {
   report("Enter do teclado quebra a linha e não envia");
 
   await ask("mande as entregas");
-  await page.getByLabel("Mensagem para copiar").click();
-  await page.getByText("Copiado!").waitFor();
+  await page.evaluate(() => {
+    window.toques = [];
+    for (const type of ["touchstart", "touchend", "mousedown", "mouseup", "click"]) document.addEventListener(type, (e) => window.toques.push(`${type}:${e.target.ariaLabel ?? e.target.tagName}@${Math.round(performance.now())} sel=${getSelection().toString().length} h=${visualViewport.height}`), true);
+  });
+  await seen("Copiado!", () => tap(page.getByLabel("Mensagem para copiar"))).catch(async (e) => {
+    throw new Error(`balão: ${await page.evaluate(() => JSON.stringify([window.toques, document.activeElement?.tagName]))}\n${e.message}`);
+  });
   await field.click();
   await device.shell("input keyevent 279");
   await page.waitForTimeout(800);
   assert.equal(await field.inputValue(), "Olá! Sua encomenda chegou.\nPode retirar até as 18h.");
   await field.fill("");
   for (const name of ["proposta.pdf", "vendas.xlsx", "logo.png", "notas.jsx", "kit.zip"]) {
-    await page.getByRole("button", { name: `Baixar ${name}` }).click();
-    await page.getByText("Salvo em Downloads/Neura AI").waitFor();
+    await seen("Salvo em Downloads/Neura AI", () => page.getByRole("button", { name: `Baixar ${name}` }).click());
     await page.waitForTimeout(2200); // o aviso some antes do próximo
   }
   const downloads = "/sdcard/Download/Neura AI";
@@ -275,14 +289,12 @@ try {
   const map = JSON.parse(await card.locator("pre").innerText());
   assert.deepEqual(map.componentes.map((c) => [c.nome, c.quantidade ?? 1]), [["App", 1], ["Cartao", 2], ["Button", 1]]);
   await shot("11-mapeamento");
-  await card.getByText("Copiar Pacote p/ Arena").click();
-  await card.getByText("Copiado!").waitFor();
+  await seen("Copiado!", () => card.getByText("Copiar Pacote p/ Arena").click());
   report("Preview React isolado (sem acesso às chaves nem à ponte nativa), mapeamento e pacote p/ Arena funcionam no WebView");
 
   await ask("Gere uma imagem de um gato");
   await page.getByAltText("Imagem gerada pela IA").waitFor();
-  await page.getByText("Salvar imagem").click();
-  await page.getByText("Imagem salva na galeria").waitFor();
+  await seen("Imagem salva na galeria", () => page.getByText("Salvar imagem").click());
   const saved = (await device.shell("content query --uri content://media/external/images/media --projection relative_path:_display_name:_size:is_pending")).toString();
   assert.match(saved, /relative_path=Pictures\/Neura AI\/, _display_name=neura-ai-[\d-]+\.png, _size=70, is_pending=0/);
   report("Imagem gerada aparece no chat e foi salva em Imagens/Neura AI");
