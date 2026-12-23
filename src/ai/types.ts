@@ -1,5 +1,7 @@
 export type AdapterId = "gemini" | "openai" | "ollama";
 
+export type Tier = "free" | "paid";
+
 /** Uma IA da fila: um modelo em um provedor, com seus próprios limites. */
 export interface AiConfig {
   id: string;
@@ -14,6 +16,12 @@ export interface AiConfig {
   /** Tempo máximo sem receber dados, em segundos. */
   timeoutS: number;
   enabled: boolean;
+  /** Perfil da chave, para provedores em que a cobrança depende da conta. */
+  billing?: Tier;
+  /** Liberação explícita do usuário: sem ela, um modelo pago nunca é chamado. */
+  allowPaid: boolean;
+  /** Gera imagens em vez de texto. */
+  image: boolean;
 }
 
 export interface ChatMessage {
@@ -32,6 +40,21 @@ export interface ChatRequest {
   maxTokens: number;
   /** Recebe o texto acumulado a cada trecho. */
   onText: (text: string) => void;
+}
+
+export interface ImageRequest {
+  model: string;
+  prompt: string;
+  signal: AbortSignal;
+  timeoutMs: number;
+  maxTokens: number;
+}
+
+export interface ImageResult {
+  images: Blob[];
+  /** Comentário do modelo, se houver. */
+  text: string;
+  totalMs: number;
 }
 
 export interface ChatResult {

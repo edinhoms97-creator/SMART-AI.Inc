@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import type { Tier } from "../ai/types";
 import { cn } from "../utils/cn";
 
 /* ---------- Toggle (38 x 22) ---------- */
@@ -86,20 +87,32 @@ export function Toast({ msg, bottom = 78, light = false }: { msg: string | null;
 }
 
 /* ---------- Chip de ação ---------- */
-export function Chip({ icon, children, onClick, active }: { icon?: ReactNode; children: ReactNode; onClick: () => void; active?: boolean }) {
+export function Chip({ icon, children, onClick, active, label, disabled }: { icon?: ReactNode; children: ReactNode; onClick: () => void; active?: boolean; /** Nome acessível, para chips só com ícone. */ label?: string; disabled?: boolean }) {
   return (
     <button
       type="button"
       onClick={onClick}
       aria-pressed={active}
+      aria-label={label}
+      title={label}
+      disabled={disabled}
       className={cn(
-        "flex h-[22px] shrink-0 items-center gap-[5px] rounded-[8px] border px-[8px] text-[11px] transition active:scale-95",
+        "flex h-[22px] shrink-0 items-center gap-[5px] rounded-[8px] border px-[8px] text-[11px] transition active:scale-95 disabled:opacity-50",
         active ? "border-white/30 bg-white/15 text-white" : "border-white/[0.12] bg-white/[0.05] text-[#bcbcc1] hover:bg-white/10 hover:text-white"
       )}
     >
       {icon}
       {children}
     </button>
+  );
+}
+
+/* ---------- Free / Pago ---------- */
+export function TierBadge({ tier }: { tier: Tier }) {
+  return (
+    <span className={cn("shrink-0 rounded-full border px-[6px] text-[9.5px] font-medium leading-[14px]", tier === "free" ? "border-[#3dbf6b]/35 text-[#9fdcb6]" : "border-[#e5a93d]/35 text-[#e8c786]")}>
+      {tier === "free" ? "Free" : "Pago"}
+    </span>
   );
 }
 

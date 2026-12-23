@@ -1,16 +1,19 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { AiSystem } from "../state/useAiSystem";
-import type { Attachment } from "../state/chatStore";
+import type { Attachment, Msg } from "../state/chatStore";
 import { useChat } from "../state/useChat";
 import type { ScreenNav } from "../state/useScreenNav";
 import { cn } from "../utils/cn";
+import { COPY_LABEL, useCopy } from "../utils/clipboard";
 import { matches } from "../utils/search";
 import { startDictation } from "../utils/speech";
+import { webProject } from "../web/project";
 import { AnswerCard } from "./AnswerCard";
 import { HistoryDrawer } from "./HistoryDrawer";
-import { ClipIcon, CloseIcon, GearIcon, MenuIcon, MicIcon, SearchIcon, SendIcon, StopIcon } from "./icons";
+import { CheckIcon, ClipIcon, CloseIcon, CopyIcon, GearIcon, ImageIcon, MenuIcon, MicIcon, SearchIcon, SendIcon, StopIcon } from "./icons";
 import { StatusBar } from "./Phone";
 import { Toast, useToast } from "./ui";
+import { PreviewFullscreen } from "./WebCard";
 
 const EXAMPLES = [
   { label: "Gerar código", prompt: "Gerar código para chamar o Ollama local via API" },
@@ -30,16 +33,36 @@ const ROUTE_DOT = { local: "#3dbf6b", cloud: "#3dbf6b", fallback: "#e5a93d", off
 
 const HEADER_BUTTON = "absolute flex h-[30px] items-center justify-center rounded-full bg-[#5b5b5e] text-white shadow-[inset_0_1px_0_rgba(255,255,255,.18)] transition active:scale-95 hover:bg-[#666669]";
 
+const INPUT_MAX_H = 112;
+
+function UserBubble({ m }: { m: Msg }) {
+  const { state, copy } = useCopy();
+  return (
+    <div className="flex flex-col items-end">
+      <div className="w-fit max-w-[243px] whitespace-pre-wrap rounded-[16px] bg-[#252527] px-[13px] py-[12px] text-[14px] leading-[20px] text-[#ececee] [overflow-wrap:anywhere]">
+        {m.text}
+        {m.attachment && <span className="mt-1 block text-[11px] leading-[15px] text-[#86868b]">Anexo: {m.attachment.name}</span>}
+      </div>
+      <button type="button" aria-label="Copiar mensagem" onClick={() => void copy(m.text)} className="flex h-[26px] items-center gap-[5px] px-[6px] text-[11px] text-[#86868b] transition hover:text-white active:scale-95">
+        {state === "ok" ? <CheckIcon size={11} /> : <CopyIcon size={11} />}
+        <span role="status">{COPY_LABEL[state]}</span>
+      </button>
+    </div>
+  );
+}
+
 export function ChatScreen({ system, nav, onOpenSettings }: { system: AiSystem; nav: ScreenNav; onOpenSettings: () => void }) {
   const { store, messages, busy, activeId, conversations, projects, storageFull } = useChat(system);
   const { send, regenerate, stop } = store;
   const [input, setInput] = useState("");
   const [attachment, setAttachment] = useState<Attachment | null>(null);
   const [query, setQuery] = useState<string | null>(null);
+  /** Próxima mensagem vira um pedido de imagem, mesmo sem dizer “gere uma imagem”. */
+  const [draw, setDraw] = useState(false);
   const [listening, setListening] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
   const lastRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const stopDictation = useRef<(() => void) | null>(null);
   const exampleTimer = useRef<number | undefined>(undefined);
@@ -65,10 +88,19 @@ export function ChatScreen({ system, nav, onOpenSettings }: { system: AiSystem; 
     if (storageFull) show("Sem espaço para salvar. Apague conversas antigas");
   }, [storageFull, show]);
 
+  // o campo cresce com o texto, para colar mensagens longas sem perder as quebras de linha
+  useLayoutEffect(() => {
+    const el = inputRef.current!;
+    el.style.height = "auto";
+    // vazio, o placeholder não conta: a barra fica com a altura do mockup
+    if (input) el.style.height = `${Math.min(el.scrollHeight, INPUT_MAX_H)}px`;
+  }, [input]);
+
   const submit = (text: string) => {
     if (busy) return stop();
     stopDictation.current?.();
-    if (!send(text, attachment ?? undefined)) return;
+    if (!send(text, attachment ?? undefined, draw && system.canDraw)) return;
+    setDraw(false);
     setInput("");
     setAttachment(null);
     setQuery(null);
@@ -107,6 +139,8 @@ export function ChatScreen({ system, nav, onOpenSettings }: { system: AiSystem; 
     setListening(true);
   };
 
+  const expandedText = nav.sheet?.startsWith("preview:") ? messages.find((m) => `preview:${m.id}` === nav.sheet)?.text : undefined;
+  const expanded = useMemo(() => (expandedText ? webProject(expandedText) : null), [expandedText]);
   const { active, route } = system;
   const visible = query ? messages.filter((m) => matches(query, m.text, m.attachment?.name, m.ai, m.model)) : messages;
 
@@ -177,10 +211,7 @@ export function ChatScreen({ system, nav, onOpenSettings }: { system: AiSystem; 
           {visible.map((m, i) => (
             <div key={m.id} ref={i === visible.length - 1 ? lastRef : undefined} className="animate-[fadeUp_.35s_ease-out]">
               {m.role === "user" ? (
-                <div className="ml-auto w-fit max-w-[243px] whitespace-pre-wrap rounded-[16px] bg-[#252527] px-[13px] py-[12px] text-[14px] leading-[20px] text-[#ececee] [overflow-wrap:anywhere]">
-                  {m.text}
-                  {m.attachment && <span className="mt-1 block text-[11px] leading-[15px] text-[#86868b]">Anexo: {m.attachment.name}</span>}
-                </div>
+                <UserBubble m={m} />
               ) : (
                 <AnswerCard
                   m={m}
@@ -196,7 +227,10 @@ export function ChatScreen({ system, nav, onOpenSettings }: { system: AiSystem; 
                     window.setTimeout(() => regenerate(m.id), 0);
                   }}
                   onConfigure={onOpenSettings}
-                  onContinue={() => send("Continue exatamente de onde parou.")}
+                  onContinue={() => store.continueAnswer(m.id)}
+                  onAsText={() => regenerate(m.id, { asText: true })}
+                  onExpand={() => nav.openSheet(`preview:${m.id}`)}
+                  onNotice={show}
                 />
               )}
             </div>
@@ -228,39 +262,50 @@ export function ChatScreen({ system, nav, onOpenSettings }: { system: AiSystem; 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-[calc(84px+var(--lift))] bg-gradient-to-t from-[#121213] via-[#121213]/85 to-transparent" />
 
       {/* ======== INPUT BAR ======== */}
-      {attachment && (
-        <div className="absolute bottom-[calc(68px+var(--lift))] left-4 z-20 flex max-w-[80%] items-center gap-2 rounded-full border border-white/[0.12] bg-[#2a2a2c] py-1 pl-3 pr-1.5 text-[11px] text-[#d6d6d9]">
-          <span className="truncate">{attachment.name}</span>
-          <button type="button" aria-label="Remover anexo" onClick={() => setAttachment(null)} className="flex h-[18px] w-[18px] shrink-0 items-center justify-center text-[#a5a5aa]">
-            <CloseIcon size={12} />
-          </button>
-        </div>
-      )}
       <form
         onSubmit={(e) => {
           e.preventDefault();
           submit(input);
         }}
-        className="absolute inset-x-4 bottom-[calc(21px+var(--lift))] z-20 flex h-[41px] items-center rounded-full border border-white/[0.12] pl-[13px] pr-[6px] backdrop-blur-xl"
+        className="absolute inset-x-4 bottom-[calc(21px+var(--lift))] z-20 flex min-h-[41px] items-center rounded-[20.5px] border border-white/[0.12] py-[5px] pl-[13px] pr-[6px] backdrop-blur-xl"
         style={{ background: "linear-gradient(180deg,rgba(255,255,255,.11),rgba(255,255,255,.06))", boxShadow: "0 8px 24px -8px rgba(0,0,0,.8), inset 0 1px 0 rgba(255,255,255,.08)" }}
       >
-        <input
+        {attachment && (
+          <div className="absolute bottom-full left-0 mb-[6px] flex max-w-[80%] items-center gap-2 rounded-full border border-white/[0.12] bg-[#2a2a2c] py-1 pl-3 pr-1.5 text-[11px] text-[#d6d6d9]">
+            <span className="truncate">{attachment.name}</span>
+            <button type="button" aria-label="Remover anexo" onClick={() => setAttachment(null)} className="flex h-[18px] w-[18px] shrink-0 items-center justify-center text-[#a5a5aa]">
+              <CloseIcon size={12} />
+            </button>
+          </div>
+        )}
+        <textarea
           ref={inputRef}
+          rows={1}
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder={listening ? "Ouvindo…" : "Pergunte qualquer coisa..."}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+            e.preventDefault();
+            submit(input);
+          }}
+          placeholder={listening ? "Ouvindo…" : draw ? "Descreva a imagem..." : system.canDraw ? "Pergunte algo..." : "Pergunte qualquer coisa..."}
           enterKeyHint="send"
-          className="min-w-0 flex-1 bg-transparent text-[13px] text-white outline-none placeholder:text-[#7d7d82]"
+          className="no-scrollbar min-w-0 flex-1 resize-none bg-transparent leading-[19px] text-[13px] text-white overflow-x-hidden outline-none placeholder:whitespace-nowrap placeholder:text-[#7d7d82]"
         />
+        {system.canDraw && (
+          <button type="button" aria-label="Gerar imagem" aria-pressed={draw} onClick={() => setDraw((v) => !v)} className={cn("flex h-[28px] w-[26px] shrink-0 items-center justify-center transition hover:text-white active:scale-90", draw ? "text-[#9fdcb6]" : "text-[#a5a5aa]")}>
+            <ImageIcon size={17} />
+          </button>
+        )}
         <button
           type="button"
           aria-label={listening ? "Parar ditado" : "Microfone"}
           onClick={dictate}
-          className={cn("flex h-[28px] w-[26px] items-center justify-center transition hover:text-white active:scale-90", listening ? "text-[#9fdcb6]" : "text-[#a5a5aa]")}
+          className={cn("flex h-[28px] w-[26px] shrink-0 items-center justify-center transition hover:text-white active:scale-90", listening ? "text-[#9fdcb6]" : "text-[#a5a5aa]")}
         >
           <MicIcon size={17} />
         </button>
-        <button type="button" aria-label="Anexar" onClick={() => fileRef.current?.click()} className="mr-[6px] flex h-[28px] w-[26px] items-center justify-center text-[#a5a5aa] transition hover:text-white active:scale-90">
+        <button type="button" aria-label="Anexar" onClick={() => fileRef.current?.click()} className="mr-[6px] flex h-[28px] w-[26px] shrink-0 items-center justify-center text-[#a5a5aa] transition hover:text-white active:scale-90">
           <ClipIcon size={17} />
         </button>
         <input
@@ -277,7 +322,7 @@ export function ChatScreen({ system, nav, onOpenSettings }: { system: AiSystem; 
           type="submit"
           aria-label={busy ? "Parar" : "Enviar"}
           className={cn(
-            "flex h-[28px] w-[28px] items-center justify-center rounded-full bg-white text-[#111] shadow-[0_2px_8px_rgba(0,0,0,.4)] transition active:scale-90",
+            "flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-full bg-white text-[#111] shadow-[0_2px_8px_rgba(0,0,0,.4)] transition active:scale-90",
             !busy && !input.trim() && "opacity-90"
           )}
         >
@@ -286,6 +331,7 @@ export function ChatScreen({ system, nav, onOpenSettings }: { system: AiSystem; 
       </form>
 
       <Toast msg={toast} bottom={74} />
+      {expanded && <PreviewFullscreen id={nav.sheet!} project={expanded} onClose={nav.back} />}
 
       {nav.sheet === "historico" && (
         <HistoryDrawer store={store} activeId={activeId} conversations={conversations} projects={projects} onClose={nav.back} onFind={setQuery} />

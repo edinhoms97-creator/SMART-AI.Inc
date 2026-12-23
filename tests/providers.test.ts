@@ -60,7 +60,7 @@ const DEAD = "http://127.0.0.1:1";
 const run = (ais: AiConfig[], extra: Partial<Parameters<typeof answer>[0]> = {}) => {
   const progress: Progress[] = [];
   const p = answer({
-    queue: buildQueue(ais),
+    queue: buildQueue(ais, { freeOnly: false }),
     autoFallback: true,
     twoPass: false,
     system: "SISTEMA",
@@ -282,11 +282,11 @@ describe("Gemini", () => {
     await expect(chatGemini("k", req(), blocked)).rejects.toThrow("SAFETY");
   });
 
-  it("lista só modelos de conversa e sugere o modelo estável, ou o Flash mais novo", async () => {
+  it("lista modelos de conversa e de imagem, e sugere o modelo estável, ou o Flash mais novo", async () => {
     const m = (name: string, g = "generateContent") => ({ name: `models/${name}`, supportedGenerationMethods: [g] });
     const url = await serve(status(200, { models: [m("gemini-9-flash"), m("gemini-10.5-flash"), m("gemini-10.5-flash-image"), m("gemini-embedding", "embedContent"), m("gemma-3")] }));
     const { models } = await listGeminiModels("k", url);
-    expect(models).toEqual(["gemini-9-flash", "gemini-10.5-flash"]);
+    expect(models).toEqual(["gemini-9-flash", "gemini-10.5-flash", "gemini-10.5-flash-image"]);
     expect(suggestGeminiModel(models)).toBe("gemini-10.5-flash");
     expect(suggestGeminiModel([...models, GEMINI_DEFAULT])).toBe(GEMINI_DEFAULT);
   });

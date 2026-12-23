@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { testAi } from "../ai/catalog";
 import { forcedFailure } from "../ai/debug";
-import { answer, buildQueue, type Answer, type Progress } from "../ai/engine";
+import { tierBlock } from "../ai/tier";
+import { answer, AnswerError, buildQueue, explainEmpty, type Answer, type Progress } from "../ai/engine";
 import { ollamaMemory } from "../ai/ollama";
 import type { AiConfig, ChatMessage, FailureEvent } from "../ai/types";
 import { readJson, writeJson } from "../utils/storage";
@@ -53,15 +54,16 @@ export function useAiSystem() {
   useEffect(() => void writeJson(LOG_KEY, log), [log]);
   useEffect(() => void writeJson(SAMPLES_KEY, samples), [samples]);
   // fila alterada: a próxima mensagem começa pela primeira de novo
-  useEffect(() => setFallbackId(null), [settings.ais]);
+  useEffect(() => setFallbackId(null), [settings.ais, settings.freeOnly]);
 
   const update = useCallback((patch: Partial<Settings> | ((s: Settings) => Partial<Settings>)) => {
     setSettings((s) => ({ ...s, ...(typeof patch === "function" ? patch(s) : patch) }));
   }, []);
 
-  const queue = useMemo(() => buildQueue(settings.ais), [settings.ais]);
-  const latest = useRef({ settings, queue });
-  latest.current = { settings, queue };
+  const queue = useMemo(() => buildQueue(settings.ais, { freeOnly: settings.freeOnly }), [settings.ais, settings.freeOnly]);
+  const canDraw = useMemo(() => buildQueue(settings.ais, { freeOnly: settings.freeOnly, image: true }).length > 0, [settings.ais, settings.freeOnly]);
+  const latest = useRef(settings);
+  latest.current = settings;
 
   const setStatus = useCallback((ai: AiConfig, s: AiStatus) => setStatuses((all) => ({ ...all, [ai.id]: { ...s, of: connection(ai) } })), []);
   const readMemory = useCallback((ai: AiConfig) => void (ai.adapter === "ollama" && ollamaMemory(ai.baseUrl).then(setMemory, () => setMemory(null))), []);
@@ -69,9 +71,11 @@ export function useAiSystem() {
   /** Testa uma IA com uma chamada real ao modelo. Aceita um rascunho ainda não salvo. */
   const test = useCallback(
     async (ai: AiConfig): Promise<AiStatus> => {
+      const blocked = tierBlock(ai, latest.current.freeOnly);
+      if (blocked) return { status: "error", ms: 0, message: blocked };
       setStatus(ai, { status: "testing", ms: 0, message: "" });
       const result: AiStatus = await testAi(ai).then(
-        ({ ms }) => ({ status: "ok", ms, message: "" }),
+        ({ ms, note }) => ({ status: "ok", ms, message: note ?? "" }),
         (e) => ({ status: "error", ms: 0, message: errorText(e) })
       );
       setStatus(ai, result);
@@ -85,12 +89,16 @@ export function useAiSystem() {
 
   /** Gera uma resposta real pela fila atual, registrando falhas e medições. */
   const ask = useCallback(
-    async (messages: ChatMessage[], signal: AbortSignal, onProgress: (p: Progress) => void): Promise<Answer> => {
-      const { settings: s, queue: q } = latest.current;
+    async (messages: ChatMessage[], signal: AbortSignal, onProgress: (p: Progress) => void, { image = false, continuing = false } = {}): Promise<Answer> => {
+      const s = latest.current;
+      const options = { freeOnly: s.freeOnly, image };
+      const q = buildQueue(s.ais, options);
+      if (!q.length) throw new AnswerError(explainEmpty(s.ais, options), [], false);
       const result = await answer({
         queue: q,
         autoFallback: s.autoFallback,
-        twoPass: s.twoPass,
+        twoPass: s.twoPass && !continuing,
+        image,
         system: activeSkill(s).prompt,
         messages,
         signal,
@@ -101,9 +109,12 @@ export function useAiSystem() {
           if (!event.simulated) setStatus(ai, { status: "error", ms: 0, message: event.detail });
         },
       });
-      setStatus(result.ai, { status: "ok", ms: Math.round(result.firstTokenMs), message: "" });
-      setFallbackId(result.ai.id === q[0].id ? null : result.ai.id);
-      setSamples((x) => [{ latencyMs: result.firstTokenMs, tokensPerSecond: result.tokensPerSecond }, ...x].slice(0, SAMPLES_MAX));
+      const { firstTokenMs, tokensPerSecond } = result;
+      setStatus(result.ai, { status: "ok", ms: Math.round(firstTokenMs ?? result.totalMs), message: "" });
+      if (firstTokenMs !== undefined) {
+        setFallbackId(result.ai.id === q[0].id ? null : result.ai.id);
+        setSamples((x) => [{ latencyMs: firstTokenMs, tokensPerSecond }, ...x].slice(0, SAMPLES_MAX));
+      }
       readMemory(result.ai);
       return result;
     },
@@ -122,7 +133,7 @@ export function useAiSystem() {
 
   const clearLog = useCallback(() => setLog([]), []);
 
-  return { settings, update, queue, active, route, test, statusOf, metrics, log, clearLog, ask };
+  return { settings, update, queue, canDraw, active, route, test, statusOf, metrics, log, clearLog, ask };
 }
 
 export type AiSystem = ReturnType<typeof useAiSystem>;

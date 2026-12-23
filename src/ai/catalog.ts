@@ -1,7 +1,8 @@
 import { chatGemini, GEMINI_DEFAULT, GEMINI_URL, listGeminiModels } from "./gemini";
+import { imageGemini, imageOpenAi, looksLikeImageModel } from "./images";
 import { chatOllama, listOllamaModels, normalizeOllamaUrl, OLLAMA_DEFAULT_URL } from "./ollama";
-import { chatOpenAi, listOpenAiModels, needsKey, normalizeOpenAiUrl, OPENAI_PRESETS, OPENROUTER_FREE, OPENROUTER_URL } from "./openai";
-import { ProviderError, type AdapterId, type AiConfig, type ChatRequest, type ChatResult } from "./types";
+import { chatOpenAi, checkOpenAiKey, listOpenAiModels, needsKey, type ModelList, normalizeOpenAiUrl, OPENAI_PRESETS, OPENROUTER_FREE, OPENROUTER_URL } from "./openai";
+import { ProviderError, type AdapterId, type AiConfig, type ChatRequest, type ChatResult, type ImageResult } from "./types";
 
 export const ADAPTER_NAME: Record<AdapterId, string> = { gemini: "Google Gemini", openai: "Compatível com OpenAI", ollama: "Ollama local" };
 
@@ -47,7 +48,7 @@ export function createAi(adapter: AdapterId, patch: Partial<AiConfig> = {}): AiC
     openai: { baseUrl: OPENROUTER_URL, model: OPENROUTER_FREE },
     ollama: { baseUrl: OLLAMA_DEFAULT_URL, model: "" },
   }[adapter];
-  const ai = { id: newId(), name: "", adapter, ...base, apiKey: "", maxTokens: MAX_TOKENS_DEFAULT, timeoutS: TIMEOUT_DEFAULT, enabled: true, ...patch };
+  const ai = { id: newId(), name: "", adapter, ...base, apiKey: "", maxTokens: MAX_TOKENS_DEFAULT, timeoutS: TIMEOUT_DEFAULT, enabled: true, allowPaid: false, image: looksLikeImageModel(patch.model ?? base.model), ...patch };
   return { ...ai, name: ai.name || autoName(ai) };
 }
 
@@ -76,7 +77,7 @@ export function missingField(ai: AiConfig): string | null {
   return ai.model.trim() ? null : "Falta o modelo";
 }
 
-export function listModels(ai: AiConfig): Promise<{ models: string[]; ms: number }> {
+export function listModels(ai: AiConfig): Promise<ModelList> {
   switch (ai.adapter) {
     case "gemini":
       return listGeminiModels(ai.apiKey, ai.baseUrl);
@@ -100,11 +101,32 @@ export function chatWith(ai: AiConfig, input: Pick<ChatRequest, "system" | "mess
   }
 }
 
+export function imageWith(ai: AiConfig, { prompt, signal }: { prompt: string; signal: AbortSignal }): Promise<ImageResult> {
+  const req = { model: ai.model, prompt, signal, maxTokens: clampMaxTokens(ai.maxTokens), timeoutMs: ai.timeoutS * 1000 };
+  switch (ai.adapter) {
+    case "gemini":
+      return imageGemini(ai.baseUrl, ai.apiKey, req);
+    case "openai":
+      return imageOpenAi(ai.baseUrl, ai.apiKey, req);
+    case "ollama":
+      return Promise.reject(new ProviderError("config", "O Ollama não gera imagens por esta API"));
+  }
+}
+
 const TEST_MAX_TOKENS = 256;
 
-/** Teste de conexão de verdade: uma conversa mínima com o modelo. Lança o erro real do provedor. */
-export async function testAi(ai: AiConfig): Promise<{ ms: number }> {
+/**
+ * Teste de conexão de verdade: uma conversa mínima com o modelo. Lança o erro real do provedor.
+ * Em modelo de imagem confere a chave e o ID, para não cobrar uma imagem por teste.
+ */
+export async function testAi(ai: AiConfig): Promise<{ ms: number; note?: string }> {
   const start = performance.now();
+  if (ai.image) {
+    if (ai.adapter === "openai") await checkOpenAiKey(ai.baseUrl, ai.apiKey);
+    const { models } = await listModels(ai);
+    if (!models.includes(ai.model)) throw new ProviderError("config", `A chave funciona, mas o modelo ${ai.model} não está na lista do provedor`);
+    return { ms: Math.round(performance.now() - start), note: "chave e modelo conferidos, sem gerar imagem" };
+  }
   try {
     await chatWith(
       { ...ai, maxTokens: Math.min(TEST_MAX_TOKENS, clampMaxTokens(ai.maxTokens)) },

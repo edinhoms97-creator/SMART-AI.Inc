@@ -1,5 +1,7 @@
 import { AnswerError, type Phase } from "../ai/engine";
+import { wantsImage } from "../ai/images";
 import type { ChatMessage, FailureEvent } from "../ai/types";
+import { deleteImage, saveImage } from "../utils/imageStore";
 import { readJson, removeKey, writeJson } from "../utils/storage";
 import { activeSkill } from "./settings";
 import { errorText, type AiSystem } from "./useAiSystem";
@@ -29,6 +31,12 @@ export interface Msg {
   /** Cortada neste teto de tokens. */
   truncatedAt?: number;
   fallbackDisabled?: boolean;
+  /** Pedido de imagem: usa só as IAs que geram imagem. */
+  image?: boolean;
+  /** Ids das imagens geradas, guardadas em imageStore. */
+  images?: string[];
+  /** Por que a continuação desta resposta falhou. */
+  continueError?: string;
   saved?: boolean;
 }
 
@@ -75,7 +83,21 @@ const toTitle = (text: string) => {
   return line.length > TITLE_MAX ? `${line.slice(0, TITLE_MAX - 1)}…` : line;
 };
 
-const toContent = (m: Msg) => (m.attachment ? `${m.text}\n\nArquivo "${m.attachment.name}":\n\`\`\`\n${m.attachment.content}\n\`\`\`` : m.text);
+const CONTINUE = "Sua resposta foi cortada. Continue exatamente do caractere em que parou, sem repetir nada, sem comentar e sem abrir um novo bloco de código se já houver um aberto.";
+const OVERLAP_MAX = 400;
+const OVERLAP_MIN = 12;
+
+/** Emenda a continuação, tirando a cerca reaberta e o trecho que o modelo repetiu. */
+export function joinContinuation(text: string, more: string) {
+  const fences = text.match(/^[ \t]*(```|~~~)/gm)?.length ?? 0;
+  const next = fences % 2 ? more.replace(/^\s*(```|~~~)[\w-]*[ \t]*\n/, "") : more;
+  for (let n = Math.min(OVERLAP_MAX, text.length, next.length); n >= OVERLAP_MIN; n--) if (text.endsWith(next.slice(0, n))) return text + next.slice(n);
+  return text + next;
+}
+
+const dropImages = (msgs: Msg[]) => msgs.forEach((m) => m.images?.forEach((id) => void deleteImage(id)));
+
+const toContent = (m: Msg) => (m.images ? `[Imagem gerada] ${m.text}`.trim() : m.attachment ? `${m.text}\n\nArquivo "${m.attachment.name}":\n\`\`\`\n${m.attachment.content}\n\`\`\`` : m.text);
 
 /** Histórico enviado ao modelo: só trocas concluídas, mais o pedido atual. */
 export function buildContext(msgs: Msg[], answerId: string): ChatMessage[] {
@@ -158,32 +180,41 @@ export class ChatStore {
     );
   }
 
-  private async run(id: string, answerId: string) {
+  /** Com `base`, continua uma resposta cortada em vez de começar outra. */
+  private async run(id: string, answerId: string, base?: Msg) {
     const ctl = new AbortController();
     this.running.set(id, ctl);
     this.emit();
     const { settings, ask } = this.system();
     const skill = activeSkill(settings).name;
+    const image = this.load(id).find((m) => m.id === answerId)?.image ?? false;
+    const whole = (more: string) => (base ? joinContinuation(base.text, more) : more);
+    const context = buildContext(this.load(id), answerId);
+    if (base) context.push({ role: "assistant", content: base.text }, { role: "user", content: CONTINUE });
     let partial = "";
     let result: Partial<Msg>;
     try {
-      const r = await ask(buildContext(this.load(id), answerId), ctl.signal, (p) => {
+      const r = await ask(context, ctl.signal, (p) => {
         partial = p.phase === "planejar" ? "" : p.text;
-        this.patch(id, answerId, { phase: p.phase, ai: p.ai.name, text: partial, retryInMs: p.retryInMs, ...(p.after ? { after: p.after } : {}) }, false);
-      });
+        this.patch(id, answerId, { phase: p.phase, ai: p.ai.name, text: whole(partial), retryInMs: p.retryInMs, ...(p.after ? { after: p.after } : {}) }, false);
+      }, { image, continuing: !!base });
+      const images = r.images?.map(() => uid());
+      if (images && this.lib.conversations.some((c) => c.id === id)) await Promise.all(images.map((key, i) => saveImage(key, r.images![i])));
       result = {
         status: "done",
-        text: r.text,
-        plan: r.plan,
+        text: whole(r.text),
+        images,
+        plan: r.plan ?? base?.plan,
         ai: r.ai.name,
         model: r.ai.model,
         events: r.events,
-        ms: r.totalMs,
+        ms: r.totalMs + (base?.ms ?? 0),
         truncatedAt: r.truncated ? r.ai.maxTokens : undefined,
         skill,
       };
     } catch (e) {
-      if (ctl.signal.aborted) result = partial ? { status: "done", text: partial, skill } : { status: "error", text: "Geração interrompida." };
+      if (base) result = { status: "done", ai: base.ai, text: ctl.signal.aborted ? whole(partial) : base.text, continueError: ctl.signal.aborted ? undefined : errorText(e) };
+      else if (ctl.signal.aborted) result = partial ? { status: "done", text: partial, skill } : { status: "error", text: "Geração interrompida." };
       else {
         const a = e instanceof AnswerError ? e : null;
         result = { status: "error", text: errorText(e), events: a?.events, fallbackDisabled: a?.fallbackDisabled };
@@ -193,7 +224,7 @@ export class ChatStore {
     this.patch(id, answerId, result);
   }
 
-  readonly send = (raw: string, attachment?: Attachment) => {
+  readonly send = (raw: string, attachment?: Attachment, draw = false) => {
     const id = this.lib.activeId;
     const text = raw.trim() || (attachment ? "Analise o arquivo anexado." : "");
     if (!text || this.running.has(id)) return false;
@@ -201,19 +232,29 @@ export class ChatStore {
     const conversation: Conversation = { ...(known ?? { id, title: toTitle(text), projectId: this.lib.draftProjectId }), updatedAt: Date.now() };
     this.setLibrary({ conversations: [conversation, ...this.lib.conversations.filter((c) => c.id !== id)] });
     const answerId = uid();
-    this.commit(id, [...this.load(id), { id: uid(), role: "user", text, attachment }, { id: answerId, role: "ai", text: "", status: "pending" }]);
+    this.commit(id, [...this.load(id), { id: uid(), role: "user", text, attachment }, { id: answerId, role: "ai", text: "", status: "pending", image: draw || (!attachment && wantsImage(text)) }]);
     void this.run(id, answerId);
     return true;
   };
 
-  readonly regenerate = (msgId: string) => {
+  readonly regenerate = (msgId: string, { asText = false } = {}) => {
     const id = this.lib.activeId;
     if (this.running.has(id)) return;
+    dropImages(this.load(id).filter((m) => m.id === msgId));
     this.commit(
       id,
-      this.load(id).map((m): Msg => (m.id === msgId ? { id: msgId, role: "ai", text: "", status: "pending", saved: m.saved } : m))
+      this.load(id).map((m): Msg => (m.id === msgId ? { id: msgId, role: "ai", text: "", status: "pending", saved: m.saved, image: m.image && !asText } : m))
     );
     void this.run(id, msgId);
+  };
+
+  /** Completa, na mesma mensagem, uma resposta cortada no limite de tokens. */
+  readonly continueAnswer = (msgId: string) => {
+    const id = this.lib.activeId;
+    const base = this.load(id).find((m) => m.id === msgId);
+    if (!base || this.running.has(id)) return;
+    this.patch(id, msgId, { status: "pending", after: undefined, continueError: undefined }, false);
+    void this.run(id, msgId, base);
   };
 
   readonly stop = () => this.running.get(this.lib.activeId)?.abort();
@@ -234,6 +275,7 @@ export class ChatStore {
 
   readonly remove = (id: string) => {
     this.running.get(id)?.abort();
+    dropImages(this.load(id));
     const conversations = this.lib.conversations.filter((c) => c.id !== id);
     this.setLibrary({ conversations, ...(id === this.lib.activeId ? { activeId: uid(), draftProjectId: null } : {}) });
     this.chats.delete(id);
@@ -243,6 +285,7 @@ export class ChatStore {
   /** Apaga todas as conversas; os projetos ficam. */
   readonly clear = () => {
     const ids = this.lib.conversations.map((c) => c.id);
+    ids.forEach((id) => dropImages(this.load(id)));
     this.stopAll();
     this.setLibrary({ conversations: [], activeId: uid(), draftProjectId: null });
     for (const id of ids) {

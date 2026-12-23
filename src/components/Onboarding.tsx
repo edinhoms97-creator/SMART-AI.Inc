@@ -1,4 +1,5 @@
 import { missingField } from "../ai/catalog";
+import { tierBlock, tierOf } from "../ai/tier";
 import type { AdapterId } from "../ai/types";
 import type { AiSystem } from "../state/useAiSystem";
 import type { ScreenNav } from "../state/useScreenNav";
@@ -6,7 +7,7 @@ import { AiSheet } from "./AiSheet";
 import { HEADER_STYLE } from "./ChatScreen";
 import { PlusIcon } from "./icons";
 import { StatusBar } from "./Phone";
-import { PrimaryButton } from "./ui";
+import { PrimaryButton, TierBadge } from "./ui";
 
 const DESCRIPTION: Record<AdapterId, string> = {
   gemini: "Nuvem do Google. Precisa de uma API key do AI Studio.",
@@ -30,7 +31,7 @@ export function Onboarding({ system, nav }: { system: AiSystem; nav: ScreenNav }
       <div className="no-scrollbar flex-1 overflow-y-auto px-4 pb-4 pt-5">
         <div className="space-y-3">
           {settings.ais.map((ai) => {
-            const ready = ai.enabled && !missingField(ai);
+            const ready = ai.enabled && !missingField(ai) && !tierBlock(ai, settings.freeOnly);
             return (
               <button
                 key={ai.id}
@@ -40,7 +41,10 @@ export function Onboarding({ system, nav }: { system: AiSystem; nav: ScreenNav }
                 style={{ boxShadow: "inset 0 1px 0 rgba(255,255,255,.045)" }}
               >
                 <span className="flex items-center justify-between gap-2">
-                  <span className="text-[14px] font-semibold leading-[17px] text-[#f1f1f3]">{ai.name}</span>
+                  <span className="flex min-w-0 items-center gap-[6px]">
+                    <span className="truncate text-[14px] font-semibold leading-[17px] text-[#f1f1f3]">{ai.name}</span>
+                    <TierBadge tier={tierOf(ai)} />
+                  </span>
                   <span className="flex shrink-0 items-center gap-[5px] text-[10.5px] text-[#86868b]">
                     <span className="h-[7px] w-[7px] rounded-full" style={{ background: ready ? "#3dbf6b" : "#6b6b70" }} />
                     {ready ? "Na fila" : "Configurar"}

@@ -169,7 +169,7 @@ export function HistoryDrawer({ store, activeId, conversations, projects, onClos
                         })
                       }
                     >
-                      {message.text}
+                      {message.text || "Imagem gerada"}
                     </button>
                   </li>
                 ))}

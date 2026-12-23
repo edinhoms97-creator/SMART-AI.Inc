@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { execSync } from "node:child_process";
 import fs from "node:fs";
+import http from "node:http";
 import { _android } from "playwright-core";
 
 const PKG = "inc.smartai.assistente";
@@ -14,6 +15,32 @@ const OUT = "e2e-out";
 const LONG = 180_000;
 
 fs.mkdirSync(OUT, { recursive: true });
+
+/** IA compatível com OpenAI no computador, com respostas fixas: o que se testa aqui é o app, não o modelo. */
+const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+const APP = `import { useState } from "react";
+const Cartao = ({ nome }) => <article className="rounded-xl bg-white p-4 shadow">{nome}</article>;
+export default function App() {
+  const [n, setN] = useState(0);
+  return <main className="grid gap-4 bg-slate-100 p-4 md:grid-cols-2"><Cartao nome="Um" /><Cartao nome="Dois" /><button className="rounded-lg bg-emerald-600 p-3 text-white" onClick={() => setN(n + 1)}>Cliques: {n}</button></main>;
+}`;
+const calls = [];
+const PORT = 4600;
+const fake = http.createServer((req, res) => {
+  let raw = "";
+  req.on("data", (c) => (raw += c)).on("end", () => {
+    const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" };
+    if (req.method === "OPTIONS") return res.writeHead(204, cors).end();
+    const { model, messages } = JSON.parse(raw);
+    calls.push(model);
+    res.writeHead(200, cors);
+    if (req.url.endsWith("/images/generations")) return res.end(JSON.stringify({ data: [{ b64_json: PNG }] }));
+    const content = /tela/.test(messages.at(-1).content) ? `Pronto:\n\n\`\`\`jsx\n${APP}\n\`\`\`` : "Certo.";
+    res.end(`data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: "stop" }] })}\n\n`);
+  });
+});
+fake.listen(PORT, "0.0.0.0");
+
 const report = (msg) => {
   console.log(msg);
   if (process.env.GITHUB_ACTIONS) console.log(`::notice title=E2E Android::${msg}`);
@@ -117,11 +144,87 @@ try {
   report(`Cascata real: ${JSON.stringify(await page.getByLabel("Tentativas").innerText())} e a Terceira respondeu`);
   await page.waitForTimeout(800);
   await shot("6-fallback");
+
+  // Free / Pago, preview de interface, cópia e imagem
+  await page.evaluate((baseUrl) => {
+    const key = "assistente-ia/settings";
+    const s = JSON.parse(localStorage.getItem(key));
+    const ai = (name, p) => ({ ...s.ais[2], id: name, name, model: name, adapter: "openai", baseUrl, enabled: true, allowPaid: false, image: false, timeoutS: 45, ...p });
+    s.ais = [ai("Paga", { billing: "paid", allowPaid: true }), ai("Gratis", { billing: "free" }), ai("Pintora", { billing: "free", image: true })];
+    s.freeOnly = false;
+    localStorage.setItem(key, JSON.stringify(s));
+  }, `http://10.0.2.2:${PORT}/v1`);
+  await page.reload();
+  await page.getByLabel("Configurações", { exact: true }).click();
+  await page.getByRole("switch", { name: "Apenas modelos Free" }).click();
+  await page.waitForTimeout(500);
+  await shot("7-free-only");
+  await page.getByLabel("Voltar ao chat").click();
+  await page.getByLabel("Conversas", { exact: true }).click();
+  await page.getByRole("dialog").getByText("Nova conversa", { exact: true }).click();
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+  const ask = async (text) => {
+    const before = await page.getByText("Respondido por").count();
+    await page.getByPlaceholder("Pergunte").fill(text);
+    await page.getByLabel("Enviar").click();
+    await page.getByText("Respondido por").nth(before).waitFor();
+  };
+
+  const long = Array.from({ length: 2000 }, (_, i) => `linha ${i}: ação completa`).join("\n");
+  await ask(long);
+  assert.deepEqual(calls, ["Gratis"], "com Free Only, a IA paga não pode ser chamada");
+  report("Free Only: a IA Paga, 1ª da fila e permitida, não recebeu nenhuma chamada");
+  await page.getByLabel("Copiar mensagem").last().click();
+  await page.getByText("Copiado!").waitFor();
+  await page.getByPlaceholder("Pergunte").tap();
+  await device.shell("input keyevent 279"); // colar, pela área de transferência do Android
+  await page.waitForTimeout(1500);
+  assert.equal(await page.getByPlaceholder("Pergunte").inputValue(), long, "o texto colado difere da mensagem");
+  report(`Copiar mensagem: ${long.length} caracteres e ${long.split("\n").length} linhas, coladas idênticas pela área de transferência do Android`);
+  await page.getByPlaceholder("Pergunte").fill("");
+
+  await ask("crie uma tela");
+  const card = page.getByLabel("Preview da interface");
+  const frame = card.frameLocator("iframe");
+  await frame.getByText("Cliques: 0").click();
+  await frame.getByText("Cliques: 1").waitFor();
+  const isolation = await frame.locator("body").evaluate(() => {
+    const attempt = (fn) => {
+      try {
+        return String(fn());
+      } catch (e) {
+        return e.name;
+      }
+    };
+    return { origin: self.origin, app: attempt(() => parent.localStorage.length), ponte: typeof window.androidBridge };
+  });
+  assert.deepEqual(isolation, { origin: "null", app: "SecurityError", ponte: "undefined" });
+  await page.waitForTimeout(800);
+  await shot("8-preview");
+  await card.getByRole("tab", { name: "Mapeamento" }).click();
+  await card.getByText("JSON", { exact: true }).click();
+  const map = JSON.parse(await card.locator("pre").innerText());
+  assert.deepEqual(map.componentes.map((c) => [c.nome, c.quantidade ?? 1]), [["App", 1], ["Cartao", 2], ["Button", 1]]);
+  await shot("9-mapeamento");
+  await card.getByText("Copiar Pacote p/ Arena").click();
+  await card.getByText("Copiado!").waitFor();
+  report("Preview React isolado (sem acesso às chaves nem à ponte nativa), mapeamento e pacote p/ Arena funcionam no WebView");
+
+  await ask("Gere uma imagem de um gato");
+  await page.getByAltText("Imagem gerada pela IA").waitFor();
+  await page.getByText("Salvar imagem").click();
+  await page.getByText("Imagem salva na galeria").waitFor();
+  const saved = (await device.shell("content query --uri content://media/external/images/media --projection relative_path:_display_name:_size:is_pending")).toString();
+  assert.match(saved, /relative_path=Pictures\/Assistente IA\/, _display_name=assistente-ia-[\d-]+\.png, _size=70, is_pending=0/);
+  report("Imagem gerada aparece no chat e foi salva em Imagens/Assistente IA");
+  await shot("10-imagem");
 } catch (e) {
   await shot("erro").catch(() => undefined);
   const log = execSync(`adb logcat -d -t 400 | grep -iE "capacitor|chromium|AndroidRuntime|${PKG}" | tail -25 || true`).toString();
   console.log(`::error title=E2E Android::${`${e.stack}\n${log}`.slice(0, 3500).replace(/%/g, "%25").replace(/\r?\n/g, "%0A")}`);
   process.exitCode = 1;
 } finally {
+  fake.close();
+  fake.closeAllConnections();
   await device.close();
 }

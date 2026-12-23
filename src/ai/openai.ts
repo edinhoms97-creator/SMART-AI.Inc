@@ -13,7 +13,7 @@ export const OPENAI_PRESETS = [
   { label: "Arena", baseUrl: "https://api.arena.ai/v1", model: "arena-auto" },
 ];
 
-const hostIs = (baseUrl: string, domain: string) => {
+export const hostIs = (baseUrl: string, domain: string) => {
   try {
     const { hostname } = new URL(baseUrl);
     return hostname === domain || hostname.endsWith(`.${domain}`);
@@ -34,10 +34,27 @@ export function normalizeOpenAiUrl(input: string) {
 
 const auth = (apiKey: string): Record<string, string> => (apiKey ? { Authorization: `Bearer ${apiKey}` } : {});
 
-export async function listOpenAiModels(baseUrl: string, apiKey: string): Promise<{ models: string[]; ms: number }> {
+export interface ModelList {
+  models: string[];
+  /** Quais geram imagem, quando o provedor informa. */
+  imageModels?: string[];
+  ms: number;
+}
+
+export async function listOpenAiModels(baseUrl: string, apiKey: string): Promise<ModelList> {
   const start = performance.now();
-  const json = await getJson<{ data?: { id: string }[] }>({ url: `${baseUrl}/models`, headers: auth(apiKey), timeoutMs: LIST_TIMEOUT_MS });
-  return { models: (json.data ?? []).map((m) => m.id).sort(), ms: Math.round(performance.now() - start) };
+  const ids = async (path: string) => {
+    const json = await getJson<{ data?: { id: string }[] }>({ url: `${baseUrl}${path}`, headers: auth(apiKey), timeoutMs: LIST_TIMEOUT_MS });
+    return (json.data ?? []).map((m) => m.id);
+  };
+  // o OpenRouter lista os modelos de imagem em um endereço próprio
+  const [text, imageModels] = await Promise.all([ids("/models"), isOpenRouter(baseUrl) ? ids("/images/models").catch(() => undefined) : undefined]);
+  return { models: [...new Set([...text, ...(imageModels ?? [])])].sort(), imageModels, ms: Math.round(performance.now() - start) };
+}
+
+/** Valida a chave sem gerar nada. No OpenRouter a lista de modelos é pública e não serve para isso. */
+export async function checkOpenAiKey(baseUrl: string, apiKey: string) {
+  if (isOpenRouter(baseUrl)) await getJson({ url: `${baseUrl}/key`, headers: auth(apiKey), timeoutMs: LIST_TIMEOUT_MS });
 }
 
 interface StreamChunk {

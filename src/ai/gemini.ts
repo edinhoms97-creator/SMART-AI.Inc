@@ -14,7 +14,7 @@ export async function listGeminiModels(apiKey: string, base = GEMINI_URL): Promi
   const models = (json.models ?? [])
     .filter((m) => m.supportedGenerationMethods?.includes("generateContent"))
     .map((m) => m.name.replace(/^models\//, ""))
-    .filter((id) => id.startsWith("gemini") && !/(image|tts|audio|live|embedding|robotics|computer-use)/.test(id));
+    .filter((id) => /^(gemini|gemma-[4-9])/.test(id) && !/(tts|audio|live|embedding|robotics|computer-use|omni|transcribe|veo)/.test(id));
   return { models, ms: Math.round(performance.now() - start) };
 }
 
@@ -32,7 +32,7 @@ export function suggestGeminiModel(models: string[]): string {
  * O raciocínio conta no teto de tokens e não envia dados enquanto acontece (parece timeout).
  * Reduz para "low" nos modelos 3+ que pensam por padrão; os Flash-Lite já vêm no mínimo.
  */
-const thinksByDefault = (model: string) => /^gemini-[34]/.test(model) && !model.includes("flash-lite");
+const thinksByDefault = (model: string) => /^gemini-([34]|helium)/.test(model) && !model.includes("flash-lite");
 
 interface StreamChunk {
   candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] }; finishReason?: string }[];

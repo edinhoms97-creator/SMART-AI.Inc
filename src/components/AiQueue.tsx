@@ -1,13 +1,14 @@
 import { useState, type ReactNode } from "react";
 import { missingField } from "../ai/catalog";
+import { tierBlock, tierOf } from "../ai/tier";
 import type { AiConfig } from "../ai/types";
-import { duplicateAi, moveAi, removeAi, toggleAi } from "../state/settings";
+import { duplicateAi, moveAi, removeAi, toggleAi, upsertAi } from "../state/settings";
 import type { AiSystem } from "../state/useAiSystem";
 import type { ScreenNav } from "../state/useScreenNav";
 import { cn } from "../utils/cn";
 import { StatusLine } from "./AiSheet";
 import { ArrowDownIcon, ArrowUpIcon, CopyIcon, PencilIcon, PlusIcon, SpinnerIcon, TrashIcon } from "./icons";
-import { Chip, Toggle } from "./ui";
+import { Chip, TierBadge, Toggle } from "./ui";
 
 const ACTION = "flex h-[26px] items-center justify-center rounded-[8px] border border-white/[0.1] bg-[#232325] text-[#d6d6d9] transition hover:bg-[#2a2a2d] active:scale-95 disabled:opacity-35";
 
@@ -23,6 +24,9 @@ function AiRow({ ai, index, total, system, onEdit }: { ai: AiConfig; index: numb
   const [confirming, setConfirming] = useState(false);
   const status = system.statusOf(ai);
   const missing = missingField(ai);
+  const tier = tierOf(ai);
+  const { freeOnly } = system.settings;
+  const blocked = tierBlock(ai, freeOnly);
   const testing = status?.status === "testing";
   const change = (fn: (ais: AiConfig[]) => AiConfig[]) => system.update((s) => ({ ais: fn(s.ais) }));
 
@@ -30,6 +34,8 @@ function AiRow({ ai, index, total, system, onEdit }: { ai: AiConfig; index: numb
     ? ["#6b6b70", "Desligada"]
     : missing
       ? ["#d99a86", missing]
+      : blocked
+        ? ["#8a8a8f", blocked]
       : status?.status === "error"
         ? ["#d99a86", "Falhou"]
         : system.active?.id === ai.id
@@ -41,11 +47,15 @@ function AiRow({ ai, index, total, system, onEdit }: { ai: AiConfig; index: numb
       <div className="flex items-center">
         <span className="mr-[7px] h-[8px] w-[8px] shrink-0 rounded-full transition-colors" style={{ background: dot, boxShadow: ai.enabled ? `0 0 6px ${dot}66` : "none" }} />
         <button type="button" onClick={onEdit} className="min-w-0 flex-1 text-left">
-          <span className="block truncate text-[14px] font-medium leading-[18px] text-[#f1f1f3]">
-            {index + 1}. {ai.name}
+          <span className="flex items-center gap-[6px]">
+            <span className="truncate text-[14px] font-medium leading-[18px] text-[#f1f1f3]">
+              {index + 1}. {ai.name}
+            </span>
+            <TierBadge tier={tier} />
           </span>
           <span className="block truncate text-[10.5px] leading-[14px] text-[#86868b]">
             {text}
+            {ai.image && " • Imagem"}
             {ai.model && ` • ${ai.model}`}
           </span>
         </button>
@@ -54,7 +64,7 @@ function AiRow({ ai, index, total, system, onEdit }: { ai: AiConfig; index: numb
         </div>
       </div>
       <div className="mt-[8px] flex gap-[3px]">
-        <button type="button" aria-label={`Testar conexão: ${ai.name}`} onClick={() => void system.test(ai)} disabled={!!missing || testing} className={cn(ACTION, "min-w-0 flex-1 gap-[4px] whitespace-nowrap text-[11px]")}>
+        <button type="button" aria-label={`Testar conexão: ${ai.name}`} onClick={() => void system.test(ai)} disabled={!!missing || !!blocked || testing} className={cn(ACTION, "min-w-0 flex-1 gap-[4px] whitespace-nowrap text-[11px]")}>
           {testing && <SpinnerIcon size={11} />}
           {testing ? "Testando…" : "Testar conexão"}
         </button>
@@ -74,6 +84,14 @@ function AiRow({ ai, index, total, system, onEdit }: { ai: AiConfig; index: numb
           <TrashIcon size={13} />
         </IconAction>
       </div>
+      {tier === "paid" && !freeOnly && (
+        <div className="mt-[8px] flex items-center gap-[6px]">
+          <span className="min-w-0 flex-1 text-[10.5px] leading-[14px] text-[#7e7e83]">{ai.allowPaid ? "Pode gerar cobrança na sua conta" : "Não será chamada sem permissão"}</span>
+          <Chip active={ai.allowPaid} onClick={() => change((l) => upsertAi(l, { ...ai, allowPaid: !ai.allowPaid }))}>
+            {ai.allowPaid ? "Pago permitido" : "Permitir Pagos"}
+          </Chip>
+        </div>
+      )}
       {confirming && (
         <div className="mt-[8px] flex items-center gap-[6px]">
           <span className="min-w-0 flex-1 text-[11px] text-[#d99a86]">Excluir esta IA?</span>
@@ -95,6 +113,13 @@ export function AiQueue({ system, nav }: { system: AiSystem; nav: ScreenNav }) {
   const { ais } = system.settings;
   return (
     <>
+      <div className="mt-[10px] flex items-center justify-between gap-3 border-b border-white/[0.08] pb-[11px]">
+        <div>
+          <div className="text-[13px] font-medium leading-[17px] text-[#f1f1f3]">Apenas modelos Free</div>
+          <p className="mt-[2px] text-[10.5px] leading-[14px] text-[#7e7e83]">Ignora tudo que for Pago na fila</p>
+        </div>
+        <Toggle checked={system.settings.freeOnly} onChange={(freeOnly) => system.update({ freeOnly })} label="Apenas modelos Free" />
+      </div>
       {ais.length > 0 && (
         <ul aria-label="Fila de IAs" className="mt-[2px] divide-y divide-white/[0.08]">
           {ais.map((ai, i) => (

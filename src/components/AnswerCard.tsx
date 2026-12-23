@@ -1,10 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useMemo } from "react";
 import type { FailureEvent } from "../ai/types";
 import type { Msg } from "../state/chatStore";
 import { cn } from "../utils/cn";
+import { COPY_LABEL, useCopy } from "../utils/clipboard";
+import { webProject } from "../web/project";
+import { GeneratedImage } from "./GeneratedImage";
 import { AlertIcon, BookmarkIcon, CheckIcon, CopyIcon, RefreshIcon } from "./icons";
 import { Markdown } from "./Markdown";
 import { Chip } from "./ui";
+import { WebCard } from "./WebCard";
 
 const KIND_LABEL: Record<FailureEvent["kind"], string> = {
   "402": "HTTP 402",
@@ -19,7 +23,7 @@ export const failureLabel = (e: FailureEvent) => (e.status ? `HTTP ${e.status}` 
 /** "Gemini · gemini-3.5-flash-lite" */
 export const failureSource = (e: FailureEvent) => (e.name && e.name !== e.from ? `${e.name} · ${e.from}` : e.from);
 
-const PHASE_LABEL = { planejar: "Planejando…", executar: "Executando o plano…", responder: "Gerando resposta…" };
+const PHASE_LABEL = { planejar: "Planejando…", executar: "Executando o plano…", responder: "Gerando resposta…", desenhar: "Gerando imagem…" };
 
 interface Props {
   m: Msg;
@@ -28,23 +32,16 @@ interface Props {
   onEnableFallback: () => void;
   onConfigure: () => void;
   onContinue: () => void;
+  /** Responde em texto um pedido de imagem que falhou. */
+  onAsText: () => void;
+  onExpand: () => void;
+  onNotice: (message: string) => void;
 }
 
-export function AnswerCard({ m, onRegen, onSave, onEnableFallback, onConfigure, onContinue }: Props) {
-  const [copied, setCopied] = useState(false);
-  const timer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(m.text);
-    } catch {
-      return; // sem permissão: não afirma que copiou
-    }
-    setCopied(true);
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setCopied(false), 1500);
-  };
+export function AnswerCard({ m, onRegen, onSave, onEnableFallback, onConfigure, onContinue, onAsText, onExpand, onNotice }: Props) {
+  const { state, copy } = useCopy();
+  // só com a resposta pronta: durante a geração o código ainda está incompleto
+  const web = useMemo(() => (m.status === "done" ? webProject(m.text) : null), [m.status, m.text]);
 
   const error = m.status === "error";
   const pending = m.status === "pending";
@@ -73,7 +70,14 @@ export function AnswerCard({ m, onRegen, onSave, onEnableFallback, onConfigure, 
         </div>
       )}
 
-      {m.text && !(error && attempts.length) && (error ? <p className="text-[13.5px] leading-[19px] text-[#ececee] [overflow-wrap:anywhere]">{m.text}</p> : <Markdown text={m.text} />)}
+      {m.text && !(error && attempts.length) && (error ? <p className="text-[13.5px] leading-[19px] text-[#ececee] [overflow-wrap:anywhere]">{m.text}</p> : web ? (
+        <>
+          {web.before && <Markdown text={web.before} />}
+          <WebCard key={m.text} id={m.id} project={web} onExpand={onExpand} />
+          {web.after && <Markdown text={web.after} />}
+        </>
+      ) : <Markdown text={m.text} />)}
+      {m.images?.map((id) => <div key={id} className={cn(m.text && "mt-2")}><GeneratedImage id={id} alt="Imagem gerada pela IA" onSaved={onNotice} /></div>)}
 
       {pending && (
         <div className={cn("flex items-center gap-2 py-1 text-[12px] text-[#a9a9ae]", m.text && "mt-1.5")}>
@@ -124,6 +128,7 @@ export function AnswerCard({ m, onRegen, onSave, onEnableFallback, onConfigure, 
             </p>
           )}
           {m.truncatedAt && <p className="mt-[6px] text-[10.5px] leading-[14px] text-[#e8c786]">Resposta cortada no limite de {m.truncatedAt} tokens desta IA.</p>}
+          {m.continueError && <p role="alert" className="mt-[4px] text-[10.5px] leading-[14px] text-[#d99a86] [overflow-wrap:anywhere]">Não continuou: {m.continueError}</p>}
           <div className="mt-[10px] flex flex-wrap items-center gap-[6px]">
             {error ? (
               <>
@@ -135,13 +140,16 @@ export function AnswerCard({ m, onRegen, onSave, onEnableFallback, onConfigure, 
                 <Chip icon={<RefreshIcon size={11} />} onClick={onRegen}>
                   Tentar de novo
                 </Chip>
+                {m.image && <Chip onClick={onAsText}>Responder em texto</Chip>}
                 <Chip onClick={onConfigure}>Configurar</Chip>
               </>
             ) : (
               <>
-                <Chip icon={copied ? <CheckIcon size={11} /> : <CopyIcon size={11} />} onClick={copy}>
-                  {copied ? "Copiado" : "Copiar"}
-                </Chip>
+                {m.text && (
+                  <Chip icon={state === "ok" ? <CheckIcon size={11} /> : <CopyIcon size={11} />} onClick={() => void copy(m.text)}>
+                    {COPY_LABEL[state]}
+                  </Chip>
+                )}
                 <Chip icon={<RefreshIcon size={11} />} onClick={onRegen}>
                   Regerar
                 </Chip>

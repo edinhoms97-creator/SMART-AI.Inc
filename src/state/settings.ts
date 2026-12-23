@@ -1,5 +1,6 @@
 import { clampMaxTokens, clampTimeout, createAi, newId, suggestedAis } from "../ai/catalog";
 import { GEMINI_DEFAULT } from "../ai/gemini";
+import { looksLikeImageModel } from "../ai/images";
 import { OPENAI_PRESETS } from "../ai/openai";
 import { SKILLS } from "../ai/skills";
 import type { AiConfig } from "../ai/types";
@@ -9,6 +10,8 @@ export interface Settings {
   version: number;
   onboarded: boolean;
   autoFallback: boolean;
+  /** Ignora qualquer modelo pago, mesmo os permitidos. */
+  freeOnly: boolean;
   /** Fila de IAs, na ordem de prioridade do usuário. */
   ais: AiConfig[];
   skillId: string;
@@ -24,6 +27,7 @@ export const defaultSettings = (): Settings => ({
   version: VERSION,
   onboarded: false,
   autoFallback: true,
+  freeOnly: false,
   ais: suggestedAis(),
   skillId: SKILLS[0].id,
   prompts: {},
@@ -74,7 +78,8 @@ export function migrateSettings(saved: Partial<Settings> & SettingsV1): Settings
     };
   }
   const s: Settings = { ...base, ...saved, version: VERSION };
-  s.ais = s.ais.map((a) => ({ ...a, maxTokens: clampMaxTokens(a.maxTokens), timeoutS: clampTimeout(a.timeoutS) }));
+  // IAs salvas antes dos tiers: pagas começam sem permissão
+  s.ais = s.ais.map((a) => ({ ...a, allowPaid: a.allowPaid ?? false, image: a.image ?? looksLikeImageModel(a.model), maxTokens: clampMaxTokens(a.maxTokens), timeoutS: clampTimeout(a.timeoutS) }));
   return s;
 }
 
@@ -110,5 +115,5 @@ export function moveAi(ais: AiConfig[], id: string, step: -1 | 1) {
 export function duplicateAi(ais: AiConfig[], id: string) {
   const i = ais.findIndex((a) => a.id === id);
   if (i < 0) return ais;
-  return [...ais.slice(0, i + 1), { ...ais[i], id: newId(), name: `${ais[i].name} (cópia)`, enabled: false }, ...ais.slice(i + 1)];
+  return [...ais.slice(0, i + 1), { ...ais[i], id: newId(), name: `${ais[i].name} (cópia)`, enabled: false, allowPaid: false }, ...ais.slice(i + 1)];
 }

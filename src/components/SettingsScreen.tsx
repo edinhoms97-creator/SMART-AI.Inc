@@ -162,7 +162,7 @@ export function SettingsScreen({ system, nav, bleed }: { system: AiSystem; nav: 
               </div>
             </Card>
 
-            <Card title="Fila de IAs" terms={`provedor modelo api key chave ordem prioridade timeout max_tokens adicionar ${settings.ais.map((a) => `${a.name} ${a.model}`).join(" ")}`} className="pb-[13px] pt-[14px]">
+            <Card title="Fila de IAs" terms={`free pago gratuito permitir pagos imagem provedor modelo api key chave ordem prioridade timeout max_tokens adicionar ${settings.ais.map((a) => `${a.name} ${a.model}`).join(" ")}`} className="pb-[13px] pt-[14px]">
               <CardTitle>Fila de IAs</CardTitle>
               <p className={cn(DESC, "mt-[5px]")}>Se a 1ª falhar, a próxima ativa responde</p>
               <AiQueue system={system} nav={nav} />

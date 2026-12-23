@@ -27,12 +27,12 @@ describe("fila de IAs", () => {
     ]);
     expect(JSON.stringify(s)).not.toContain("arena");
     expect(s.twoPass).toBe(false);
-    expect(buildQueue(s.ais)).toEqual([]); // sem chave, nada é chamado
+    expect(buildQueue(s.ais, s)).toEqual([]); // sem chave, nada é chamado
   });
 
   it("adiciona, reordena, liga/desliga, duplica, exclui e persiste no localStorage", () => {
     let ais = defaultSettings().ais.slice(0, 0);
-    for (const n of ["A", "B", "C", "D"]) ais = upsertAi(ais, createAi("openai", { name: n, baseUrl: "https://exemplo.com/v1", model: n, maxTokens: 1024, timeoutS: 30 }));
+    for (const n of ["A", "B", "C", "D"]) ais = upsertAi(ais, createAi("openai", { name: n, baseUrl: "https://exemplo.com/v1", model: n, billing: "free", maxTokens: 1024, timeoutS: 30 }));
     ais = moveAi(ais, ais[3].id, -1); // A B D C
     ais = moveAi(ais, ais[0].id, 1); // B A D C
     expect(moveAi(ais, ais[0].id, -1)).toBe(ais); // a primeira não sobe
@@ -42,7 +42,7 @@ describe("fila de IAs", () => {
     let back = loadSettings().ais;
     expect(back).toEqual(ais);
     expect(names(back)).toEqual(["B", "A", "D", "C"]);
-    expect(names(buildQueue(back))).toEqual(["B", "D", "C"]);
+    expect(names(buildQueue(back, { freeOnly: false }))).toEqual(["B", "D", "C"]);
 
     back = duplicateAi(back, back[2].id);
     expect(back[3]).toMatchObject({ name: "D (cópia)", model: "D", enabled: false });

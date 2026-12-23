@@ -30,9 +30,33 @@ Para usar no celular o Ollama do computador, inicie-o com `OLLAMA_HOST=0.0.0.0` 
 
 As chaves ficam só no aparelho (`localStorage`), **sem criptografia**.
 
+### Free e Pago
+
+Cada IA mostra o selo **Free** ou **Pago**. O app classifica pelo que se sabe do provedor e, na dúvida, trata como Pago:
+
+- **OpenRouter:** só `openrouter/free` e modelos `:free` são Free. **OpenAI e Arena:** sempre Pago.
+- **Gemini:** os Flash com tier gratuito são Free; Pro e modelos de imagem são Pagos.
+- **Gemini, Groq e outras URLs:** a cobrança depende da conta da chave, então o perfil Free/Pago é escolhido na edição da IA. Se o projeto do Google tiver faturamento ativo, marque Pago.
+
+Uma IA Paga só é chamada com **Permitir Pagos** ligado nela. A permissão vale para aquele modelo: trocar o modelo a desliga. Com **Apenas modelos Free** ligado, toda IA Paga é ignorada, mesmo as permitidas.
+
 ### Fallback
 
 Cada mensagem percorre as IAs ativas na ordem da fila. Qualquer falha (401, 402, 429, 5xx, timeout, rede ou CORS) é registrada com o motivo real e a próxima é chamada na hora. Só a última da fila é repetida, até 2 vezes com espera curta, em 429 e 5xx. A resposta mostra qual IA e modelo responderam e o tempo. Se todas falharem, o card de erro lista cada tentativa.
+
+### Imagens
+
+IAs marcadas como **Gera imagens** (detectado pelo ID do modelo) atendem só pedidos de imagem, como "gere uma imagem de…", ou qualquer texto enviado com o botão de imagem do campo de mensagem. Funciona com modelos de imagem do Gemini e com `/images` do OpenRouter ou `/images/generations` compatível com OpenAI. Cada pedido gera uma imagem nova; não há edição de imagens anteriores. As imagens ficam no IndexedDB e podem ser salvas na galeria (Android) ou baixadas (navegador).
+
+### Preview de interface
+
+Quando a resposta traz HTML/CSS/JS ou um componente React, ela ganha um card com três abas:
+
+- **Preview:** a página em um iframe isolado, em 390 ou 1280 px, com opção de tela cheia. React, Tailwind e JSX/TSX funcionam sem internet. O código não alcança chaves nem conversas, e endereços externos ficam bloqueados até você tocar em **Permitir**. Outras bibliotecas npm não estão disponíveis, e ícones do `lucide-react` aparecem como círculos.
+- **Código:** cada arquivo, com cópia.
+- **Mapeamento:** componentes, proporções, cores, espaçamentos e regras de responsividade, medidos na página renderizada nas duas larguras, em Markdown ou JSON.
+
+**Copiar Pacote p/ Arena** junta o prompt de clonagem, o mapeamento e o código.
 
 ### Conversas
 
@@ -52,10 +76,11 @@ A skill ativa vira o system prompt da chamada. Com **Dupla passagem**, o modelo 
 ## Estrutura
 
 - `src/ai/`: clientes dos provedores, tipos e padrões das IAs (`catalog.ts`), fila (`engine.ts`), skills e simulação de falhas
+- `src/web/`: extração do código das respostas, montagem do iframe (`frame/` roda dentro dele) e mapeamento
 - `src/state/`: configurações, estado dos provedores, conversas, navegação e responsividade
 - `src/components/`: telas e painéis
 - `src/spec.ts`: tokens e bounding boxes medidos na tela, exibidos por `SpecPanel.tsx`
-- `tests/`: `providers` (servidores HTTP locais), `state` (fila, migração e conversas), `ollama.integration` (Ollama real) e `android.e2e` (APK no emulador)
+- `tests/`: `providers` (servidores HTTP locais), `tier` (Free/Pago e imagens), `web` (preview, mapeamento e cópia), `state` (fila, migração e conversas), `ollama.integration` (Ollama real) e `android.e2e` (APK no emulador)
 
 ## Parâmetros de URL
 

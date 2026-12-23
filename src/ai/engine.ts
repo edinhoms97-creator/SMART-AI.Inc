@@ -1,11 +1,40 @@
-import { chatWith, missingField } from "./catalog";
+import { chatWith, imageWith, missingField } from "./catalog";
 import { executeInstruction, PLAN_INSTRUCTION } from "./skills";
+import { tierBlock } from "./tier";
 import { ProviderError, type AiConfig, type ChatMessage, type ChatResult, type FailureEvent } from "./types";
 
-/** Quem será chamado, na ordem do usuário: IAs ativas e com a configuração completa. */
-export const buildQueue = (ais: AiConfig[]) => ais.filter((a) => a.enabled && !missingField(a));
+export interface QueueOptions {
+  freeOnly: boolean;
+  /** true = só IAs que geram imagem; false = só as de texto. */
+  image?: boolean;
+}
 
-export type Phase = "planejar" | "executar" | "responder";
+/** Quem será chamado, na ordem do usuário: IAs ativas, completas, do tipo pedido e permitidas pelo tier. */
+export const buildQueue = (ais: AiConfig[], { freeOnly, image = false }: QueueOptions) =>
+  ais.filter((a) => a.enabled && !missingField(a) && a.image === image && !tierBlock(a, freeOnly));
+
+/** Explica uma fila vazia, com o que o usuário precisa mudar. */
+export function explainEmpty(ais: AiConfig[], { freeOnly, image = false }: QueueOptions) {
+  const enabled = ais.filter((a) => a.enabled);
+  if (!enabled.length) return "Nenhuma IA ativa. Abra as Configurações, ligue uma IA da fila e informe a API key e o modelo.";
+  const names = (l: AiConfig[]) => l.map((a) => a.name).join(", ");
+  const right = enabled.filter((a) => a.image === image);
+  if (!right.length)
+    return image
+      ? `Nenhuma IA ativa gera imagens (só texto: ${names(enabled)}). Adicione um modelo de imagem nas Configurações.`
+      : `As IAs ativas só geram imagens (${names(enabled)}). Adicione um modelo de texto nas Configurações.`;
+  const incomplete = right.filter(missingField);
+  const blocked = right.filter((a) => !missingField(a) && tierBlock(a, freeOnly));
+  return [
+    `Nenhuma IA de ${image ? "imagem" : "texto"} disponível.`,
+    blocked.length && (freeOnly ? `“Apenas modelos Free” está ligado e bloqueou: ${names(blocked)}.` : `O uso pago não foi permitido em: ${names(blocked)}. Libere nas Configurações se quiser usar.`),
+    incomplete.length && `Falta completar: ${names(incomplete)}.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+export type Phase = "planejar" | "executar" | "responder" | "desenhar";
 
 export interface Progress {
   phase: Phase;
@@ -17,7 +46,10 @@ export interface Progress {
   retryInMs?: number;
 }
 
-export interface Answer extends ChatResult {
+export interface Answer extends Omit<ChatResult, "firstTokenMs"> {
+  /** Ausente em imagens. */
+  firstTokenMs?: number;
+  images?: Blob[];
   ai: AiConfig;
   plan?: string;
   events: FailureEvent[];
@@ -39,6 +71,8 @@ export interface AnswerOptions {
   queue: AiConfig[];
   autoFallback: boolean;
   twoPass: boolean;
+  /** Gera uma imagem a partir da última mensagem. */
+  image?: boolean;
   system: string;
   messages: ChatMessage[];
   signal: AbortSignal;
@@ -77,7 +111,7 @@ function retryDelay(e: ProviderError, attempt: number, backoff: number[]) {
  * Qualquer falha registra o motivo e passa à próxima da fila na hora. Só quando não há próxima
  * é que 429 e 5xx são repetidos na mesma IA, com espera curta.
  */
-async function runQueue(o: AnswerOptions, phase: Phase, events: FailureEvent[]): Promise<ChatResult & { ai: AiConfig }> {
+async function runQueue(o: AnswerOptions, phase: Phase, events: FailureEvent[]): Promise<Omit<Answer, "events">> {
   const { queue, signal, backoffMs = BACKOFF_MS } = o;
   let after: FailureEvent | undefined;
   let attempt = 0;
@@ -86,6 +120,7 @@ async function runQueue(o: AnswerOptions, phase: Phase, events: FailureEvent[]):
     o.onProgress({ phase, ai, text: "", after });
     try {
       if (i === 0 && attempt === 0 && o.forced) throw o.forced;
+      if (o.image) return { ...(await imageWith(ai, { prompt: o.messages.at(-1)?.content ?? "", signal })), ai };
       const result = await chatWith(ai, { system: o.system, messages: o.messages, signal, onText: (text) => o.onProgress({ phase, ai, text }) });
       return { ...result, ai };
     } catch (e) {
@@ -122,7 +157,8 @@ async function runQueue(o: AnswerOptions, phase: Phase, events: FailureEvent[]):
 /** Responde usando a fila; na dupla passagem, planeja primeiro e executa a partir da IA que planejou. */
 export async function answer(o: AnswerOptions): Promise<Answer> {
   const events: FailureEvent[] = [];
-  if (!o.queue.length) throw new AnswerError("Nenhuma IA ativa. Abra as Configurações, ligue uma IA da fila e informe a API key e o modelo.", events, false);
+  if (!o.queue.length) throw new AnswerError("Nenhuma IA ativa na fila.", events, false);
+  if (o.image) return { ...(await runQueue(o, "desenhar", events)), events };
   if (!o.twoPass) return { ...(await runQueue(o, "responder", events)), events };
 
   const join = (extra: string) => [o.system, extra].filter(Boolean).join("\n\n");

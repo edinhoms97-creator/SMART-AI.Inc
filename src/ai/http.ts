@@ -16,6 +16,15 @@ interface Req {
 const isPrivateHost = (host: string) =>
   host === "localhost" || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host) || host.endsWith(".local") || host === "[::1]";
 
+/** Endereço do próprio aparelho ou da rede local. */
+export function isPrivateUrl(url: string) {
+  try {
+    return isPrivateHost(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+}
+
 export function isInsecureRemote(url: string) {
   try {
     const u = new URL(url);
@@ -157,7 +166,7 @@ export async function* streamLines(req: Req): AsyncGenerator<string> {
   }
 }
 
-export async function getJson<T>(req: Omit<Req, "body">): Promise<T> {
+export async function requestJson<T>(req: Req): Promise<T> {
   let raw = "";
   for await (const line of streamLines(req)) raw += line;
   try {
@@ -166,6 +175,8 @@ export async function getJson<T>(req: Omit<Req, "body">): Promise<T> {
     throw new ProviderError("config", `Resposta inesperada de ${new URL(req.url).host}: o endereço é mesmo o da API?`);
   }
 }
+
+export const getJson = <T>(req: Omit<Req, "body">) => requestJson<T>(req);
 
 /** Itera os eventos `data:` de uma resposta SSE. */
 export async function* streamSse<T>(req: Req): AsyncGenerator<T> {
@@ -202,7 +213,8 @@ export function createCollector(onText: (t: string) => void) {
         throw new ProviderError("config", emptyReason ?? "O modelo terminou sem gerar texto");
       }
       return {
-        text: text.trim(),
+        // cortada no limite: o fim fica intacto para a continuação se encaixar
+        text: truncated ? text.trimStart() : text.trim(),
         firstTokenMs: firstTokenMs ?? totalMs,
         totalMs,
         tokensPerSecond: tokens ? tokens / (seconds || totalMs / 1000) : undefined,
